@@ -1,0 +1,24 @@
+[project]
+name = "reaper-agent-ml"
+version = "0.1.0"
+description = "Isolated GPU Stem-to-MIDI environment (YourMT3+-First, GTX 1060 sm_61 + RTX 4070 Super)"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "numpy>=1.26.0",
+    "scipy>=1.12.0",
+    "soundfile>=0.12.1",
+]
+
+[project.optional-dependencies]
+# NOTE: Install PyTorch 2.6.0 from the cu124 wheel index BEFORE these extras so
+# Pascal GPUs (GTX 1060, compute capability sm_61) stay supported!
+# PyTorch cu128 (2.8+) dropped sm_61.
+# Use: ml\.venv\Scripts\python.exe ml\setup_models.py --install-torch --model ymt3_plus
+yourmt3 = [
+    "huggingface-hub>=0.25.0",
+    "transformers>=4.44.0,<5.0.0",
+    "pytorch-lightning>=2.2.0",
+    "einops>=0.7.0",
+    "mido>=1.3.0",
+    "librosa>=0.10.2",
+]

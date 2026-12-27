@@ -1,0 +1,11 @@
+[project]
+name = "reaper-agent-bridge"
+version = "0.1.0"
+description = "Lightweight local stdio MCP bridge for REAPER"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.0.0",
+    "numpy>=1.26.0",
+    "scipy>=1.12.0",
+    "soundfile>=0.12.1",
+]

@@ -1,0 +1,162 @@
+"""Hardware check and YourMT3+ installer (pinned cu124 for GTX 1060 sm_61 + RTX 4070 Super)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from ml.device_utils import (  # noqa: E402
+    TORCH_CU124_INDEX_URL,
+    TORCH_PIN_VERSION,
+    TORCHAUDIO_PIN_VERSION,
+    detect_hardware_profile,
+)
+from ml.yourmt3_backend import MODEL_SPECS, check_yourmt3_ready  # noqa: E402
+
+YOURMT3_GIT_URL = "https://github.com/mimbres/YourMT3.git"
+YOURMT3_EXTRA_DEPS = [
+    "huggingface-hub>=0.25.0",
+    "transformers>=4.44.0,<5.0.0",
+    "pytorch-lightning>=2.2.0",
+    "einops>=0.7.0",
+    "mido>=1.3.0",
+    "librosa>=0.10.2",
+]
+
+
+def _run_cmd(cmd: list[str]) -> None:
+    print(f"[setup] $ {' '.join(cmd)}", file=sys.stderr, flush=True)
+    subprocess.run(cmd, check=True)
+
+
+def install_torch_and_deps() -> None:
+    """Install PyTorch 2.6.0 (cu124) keeping Pascal sm_61 (GTX 1060) support."""
+    _run_cmd(
+        [
+            "uv",
+            "pip",
+            "install",
+            "--python",
+            sys.executable,
+            f"torch=={TORCH_PIN_VERSION}",
+            f"torchaudio=={TORCHAUDIO_PIN_VERSION}",
+            "--index-url",
+            TORCH_CU124_INDEX_URL,
+        ]
+    )
+    _run_cmd(
+        [
+            "uv",
+            "pip",
+            "install",
+            "--python",
+            sys.executable,
+            *YOURMT3_EXTRA_DEPS,
+        ]
+    )
+
+
+def clone_vendor_repo(*, force: bool = False) -> Path:
+    vendor_dir = ROOT_DIR / "ml" / "vendor" / "YourMT3"
+    if vendor_dir.exists() and not force:
+        print(f"[setup] Vendor repo already exists at {vendor_dir}", file=sys.stderr)
+        return vendor_dir
+    vendor_dir.parent.mkdir(parents=True, exist_ok=True)
+    if vendor_dir.exists() and force:
+        raise RuntimeError(
+            f"Refusing to overwrite existing {vendor_dir}. Remove it manually to force re-clone."
+        )
+    _run_cmd(["git", "clone", "--depth", "1", YOURMT3_GIT_URL, str(vendor_dir)])
+    return vendor_dir
+
+
+def download_checkpoints(model_variant: str) -> Path:
+    from huggingface_hub import snapshot_download  # type: ignore[import-not-found]
+
+    spec = MODEL_SPECS[model_variant]
+    target_dir = ROOT_DIR / "ml" / "weights" / "yourmt3" / model_variant
+    target_dir.mkdir(parents=True, exist_ok=True)
+    print(
+        f"[setup] Downloading checkpoints for '{model_variant}' from {spec['hf_repo']}...",
+        file=sys.stderr,
+        flush=True,
+    )
+    snapshot_download(
+        repo_id=spec["hf_repo"],
+        local_dir=str(target_dir),
+        allow_patterns=["*.ckpt", "*.yaml", "*.json", "*.pt"],
+    )
+    return target_dir
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Check hardware readiness or install PyTorch (cu124) + YourMT3+."
+    )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Print JSON hardware & YourMT3+ status without installing or downloading.",
+    )
+    parser.add_argument(
+        "--install-torch",
+        action="store_true",
+        help="Install pinned torch==2.6.0/torchaudio==2.6.0 (cu124) and YourMT3+ deps.",
+    )
+    parser.add_argument(
+        "--model",
+        choices=sorted(MODEL_SPECS),
+        default="ymt3_plus",
+        help="Model variant to check/download (default: ymt3_plus for GTX 1060 VRAM).",
+    )
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args()
+
+    if args.check_only:
+        hw = detect_hardware_profile()
+        ymt3 = check_yourmt3_ready(ROOT_DIR, model_variant=args.model)
+        report = {
+            "ok": True,
+            "python": sys.executable,
+            "hardware_profile": hw,
+            "yourmt3": ymt3,
+            "pinned_torch": {
+                "torch": TORCH_PIN_VERSION,
+                "torchaudio": TORCHAUDIO_PIN_VERSION,
+                "index_url": TORCH_CU124_INDEX_URL,
+                "note": "Pinned to cu124 so Pascal GPUs (GTX 1060, sm_61) stay supported.",
+            },
+        }
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+
+    if args.install_torch:
+        install_torch_and_deps()
+
+    clone_vendor_repo(force=args.force)
+    download_checkpoints(args.model)
+
+    hw = detect_hardware_profile()
+    ymt3 = check_yourmt3_ready(ROOT_DIR, model_variant=args.model)
+    print(
+        json.dumps(
+            {
+                "ok": bool(ymt3["ready"]),
+                "hardware_profile": hw,
+                "yourmt3": ymt3,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

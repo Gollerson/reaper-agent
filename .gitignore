@@ -1,0 +1,46 @@
+# Runtime IPC state
+ipc/inbox/*
+ipc/outbox/*
+ipc/deadletter/*
+ipc/heartbeat.json
+!ipc/inbox/.gitkeep
+!ipc/outbox/.gitkeep
+!ipc/deadletter/.gitkeep
+
+# Temporary renders, logs, and crash backups
+renders/*
+!renders/.gitkeep
+logs/*
+!logs/.gitkeep
+backups/*
+!backups/.gitkeep
+
+# REAPER project files & audio/MIDI media (kept outside bridge repo)
+*.rpp
+*.rpp-bak
+*.rpp-undo
+*.reapeaks
+*.wav
+*.flac
+*.mp3
+*.mid
+
+# Python & ML environments / caches / weights
+.venv/
+bridge/.venv/
+ml/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+ml/weights/
+ml/vendor/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+
+# OS / editor artifacts
+Thumbs.db
+.DS_Store
+.vscode/
