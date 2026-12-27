@@ -169,6 +169,38 @@ class TestWebHarness(unittest.TestCase):
         self.assertEqual(res["error_code"], "OPENCODE_NOT_FOUND")
         self.assertIn("OpenCode", res["reply"])
 
+    def test_sidebar_job_cli_roundtrip(self) -> None:
+        import subprocess
+        import sys
+
+        req_path = self.root / "sidebar_req.json"
+        res_path = self.root / "sidebar_res.json"
+        req_path.write_text(
+            json.dumps({"prompt": "Mach die Drums druckvoller", "reaper_status": {"connected": True}}),
+            encoding="utf-8",
+        )
+        env = os.environ.copy()
+        env["REAPER_AGENT_RUNNER_MODE"] = "mock"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve().parent.parent / "app" / "sidebar_job.py"),
+                "--req",
+                str(req_path),
+                "--res",
+                str(res_path),
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(res_path.is_file())
+        parsed = json.loads(res_path.read_text(encoding="utf-8"))
+        self.assertTrue(parsed["ok"])
+        self.assertIn("druckvoller", parsed["reply"])
+
 
 if __name__ == "__main__":
     unittest.main()

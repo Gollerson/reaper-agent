@@ -1,0 +1,475 @@
+-- Native dockable REAPER Sidebar (ReaImGui) for non-technical musicians.
+-- Features: Live status indicator, 4 quick preset buttons, German chat history,
+-- multiline prompt input, and big green/red Commit & Rollback safety buttons.
+-- Non-blocking: executes OpenCode Go asynchronously via pythonw.exe + file IPC.
+
+local _, script_path, section_id, cmd_id = reaper.get_action_context()
+script_path = (script_path or ""):gsub("\\", "/")
+
+local reaper_dir = script_path:match("^(.*)/[^/]+$")
+if not reaper_dir or reaper_dir == "" then
+  reaper.MB("Konnte den Skript-Ordner nicht bestimmen.", "KI-Assistent", 0)
+  return
+end
+
+local root_dir = reaper_dir:match("^(.*)/[^/]+$")
+if not root_dir or root_dir == "" then
+  reaper.MB("Konnte den Projekt-Ordner nicht bestimmen.", "KI-Assistent", 0)
+  return
+end
+
+if not reaper.ImGui_GetBuiltinPath then
+  reaper.MB(
+    "ReaImGui ist noch nicht installiert.\n\n"
+      .. "Führe einmalig 'scripts/setup_for_dad.ps1' aus (installiert ReaPack & ReaImGui automatisch) "
+      .. "und starte REAPER danach neu.",
+    "REAPER KI-Assistent",
+    0
+  )
+  return
+end
+
+package.path = reaper.ImGui_GetBuiltinPath() .. "/?.lua;"
+  .. reaper_dir .. "/lib/?.lua;"
+  .. reaper_dir .. "/?.lua;"
+  .. package.path
+
+local ImGui = require("imgui")("0.9")
+local json = require("json")
+local session_handler = require("handlers.session")
+
+local IPC_DIR = root_dir .. "/ipc"
+local HEARTBEAT_PATH = IPC_DIR .. "/heartbeat.json"
+local WORKER_LUA = reaper_dir .. "/agent_worker.lua"
+local SIDEBAR_JOB_PY = root_dir .. "/app/sidebar_job.py"
+
+local PYTHONW = root_dir .. "/bridge/.venv/Scripts/pythonw.exe"
+if not reaper.file_exists(PYTHONW) then
+  PYTHONW = root_dir .. "/bridge/.venv/Scripts/python.exe"
+end
+
+reaper.RecursiveCreateDirectory(IPC_DIR, 0)
+
+-- ---------------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------------
+
+local function read_file(path)
+  local f = io.open(path, "rb")
+  if not f then
+    return nil
+  end
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+
+local function write_json_atomic(target_path, payload)
+  local tmp_path = target_path .. ".tmp"
+  local ok_enc, encoded = pcall(json.encode, payload)
+  if not ok_enc then
+    return false
+  end
+  local f = io.open(tmp_path, "wb")
+  if not f then
+    return false
+  end
+  f:write(encoded)
+  f:flush()
+  f:close()
+  os.remove(target_path)
+  local ok_ren = os.rename(tmp_path, target_path)
+  if not ok_ren then
+    os.remove(tmp_path)
+    return false
+  end
+  return true
+end
+
+local function is_worker_alive()
+  local raw = read_file(HEARTBEAT_PATH)
+  if not raw then
+    return false
+  end
+  local ok, hb = pcall(json.decode, raw)
+  if not ok or type(hb) ~= "table" then
+    return false
+  end
+  if hb.status ~= "running" then
+    return false
+  end
+  local ts = tonumber(hb.timestamp) or 0
+  return (os.time() - ts) <= 6
+end
+
+local function ensure_worker_started()
+  if is_worker_alive() then
+    return true
+  end
+  if reaper.file_exists(WORKER_LUA) then
+    local w_cmd = reaper.AddRemoveReaScript(true, 0, WORKER_LUA, true)
+    if w_cmd and w_cmd ~= 0 then
+      reaper.Main_OnCommand(w_cmd, 0)
+      return true
+    end
+  end
+  return false
+end
+
+local function collect_live_context()
+  local track_count = reaper.CountTracks(0)
+  local tracks = {}
+  local staged_count = 0
+  local sel_names = {}
+
+  for i = 0, track_count - 1 do
+    local tr = reaper.GetTrack(0, i)
+    local _, name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
+    local is_staged = (name:sub(1, 8) == "[STAGE] ")
+    if is_staged then
+      staged_count = staged_count + 1
+    end
+    if reaper.IsTrackSelected(tr) then
+      sel_names[#sel_names + 1] = (name ~= "" and name) or ("Spur " .. tostring(i + 1))
+    end
+    tracks[#tracks + 1] = {
+      index = i,
+      name = name,
+      staged = is_staged,
+    }
+  end
+
+  local ts_start, ts_end = reaper.GetSet_LoopTimeRange2(0, false, false, 0, 0, false)
+  local _, proj_path = reaper.EnumProjects(-1)
+  local proj_name = "Unbenanntes Projekt"
+  if proj_path and proj_path ~= "" then
+    local norm = proj_path:gsub("\\", "/")
+    local base = norm:match("([^/]+)$") or norm
+    proj_name = base:gsub("%.[rR][pP][pP]$", "")
+  end
+
+  return {
+    connected = true,
+    project_name = proj_name,
+    track_count = track_count,
+    staged_count = staged_count,
+    selected_track_names = sel_names,
+    time_selection = {
+      active = (ts_end > ts_start),
+      start_sec = ts_start,
+      end_sec = ts_end,
+    },
+    tracks = tracks,
+  }
+end
+
+-- ---------------------------------------------------------------------------
+-- UI State
+-- ---------------------------------------------------------------------------
+
+local ctx = ImGui.CreateContext("REAPER KI-Assistent Sidebar")
+local prompt_text = ""
+local is_busy = false
+local active_req_path = nil
+local active_res_path = nil
+local busy_started_at = 0
+local scroll_to_bottom = false
+local job_counter = 0
+
+local messages = {
+  {
+    role = "ai",
+    text = "Hallo! Sag mir einfach, was ich in REAPER für dich machen soll – oder klick auf eine der Schnelltasten.\n\nMit „Rückgängig“ unten ist jede Änderung mit einem Klick wieder weg.",
+  },
+}
+
+local PRESETS = {
+  {
+    label = "Spur als MIDI erkennen",
+    prompt = "Erkenne das ausgewählte Audio-Item als MIDI und lege es auf eine neue Entwurfsspur.",
+  },
+  {
+    label = "Sound wärmer machen",
+    prompt = "Mach den Sound der ausgewählten Spur (oder des Hauptinstruments) wärmer und voller, ohne dass er dumpf wird.",
+  },
+  {
+    label = "Schärfe / Zischen mildern",
+    prompt = "Reduziere unangenehme Schärfe und Zischen im markierten Bereich (oder auf der ausgewählten Spur) und prüfe das Ergebnis.",
+  },
+  {
+    label = "Mix & Lautstärke prüfen",
+    prompt = "Prüfe Lautstärke, Dynamik, Stereobreite und Übersteuerungen im Projekt und gib mir eine kurze, einfache Einschätzung.",
+  },
+}
+
+local function add_message(role, text)
+  messages[#messages + 1] = { role = role, text = tostring(text) }
+  scroll_to_bottom = true
+end
+
+local function submit_prompt(text)
+  local clean = tostring(text or ""):match("^%s*(.-)%s*$")
+  if not clean or clean == "" or is_busy then
+    return
+  end
+
+  ensure_worker_started()
+  add_message("user", clean)
+  prompt_text = ""
+
+  job_counter = job_counter + 1
+  local job_key = string.format("%d_%d", os.time(), job_counter)
+  local req_path = IPC_DIR .. "/sidebar_req_" .. job_key .. ".json"
+  local res_path = IPC_DIR .. "/sidebar_res_" .. job_key .. ".json"
+
+  local ok_w = write_json_atomic(req_path, {
+    prompt = clean,
+    reaper_status = collect_live_context(),
+  })
+  if not ok_w then
+    add_message("err", "Konnte Anfrage-Datei nicht schreiben.")
+    return
+  end
+
+  local cmd = string.format('"%s" "%s" --req "%s" --res "%s"', PYTHONW, SIDEBAR_JOB_PY, req_path, res_path)
+  reaper.ExecProcess(cmd, -1)
+
+  is_busy = true
+  active_req_path = req_path
+  active_res_path = res_path
+  busy_started_at = reaper.time_precise()
+end
+
+local function poll_pending_job()
+  if not is_busy or not active_res_path then
+    return
+  end
+
+  if reaper.file_exists(active_res_path) then
+    local raw = read_file(active_res_path)
+    if raw and #raw > 0 then
+      os.remove(active_res_path)
+      if active_req_path then
+        os.remove(active_req_path)
+      end
+      local ok_dec, res = pcall(json.decode, raw)
+      if ok_dec and type(res) == "table" then
+        add_message(res.ok and "ai" or "err", res.reply or "Fertig!")
+      else
+        add_message("err", "Antwort konnte nicht gelesen werden.")
+      end
+      is_busy = false
+      active_req_path = nil
+      active_res_path = nil
+      return
+    end
+  end
+
+  -- Guard against stalled subprocess (210s)
+  if (reaper.time_precise() - busy_started_at) > 210.0 then
+    if active_req_path then
+      os.remove(active_req_path)
+    end
+    is_busy = false
+    active_req_path = nil
+    active_res_path = nil
+    add_message("err", "Zeitüberschreitung – bitte versuche es mit einem kürzeren Zeitbereich erneut.")
+  end
+end
+
+local function do_commit()
+  reaper.PreventUIRefresh(1)
+  reaper.Undo_BeginBlock2(0)
+  local res = session_handler.commit_staged_tracks({})
+  reaper.Undo_EndBlock2(0, "KI-Entwurf übernehmen", -1)
+  reaper.PreventUIRefresh(-1)
+  reaper.UpdateArrange()
+  reaper.TrackList_AdjustWindows(false)
+
+  local cnt = tonumber(res.committed_count) or 0
+  if cnt == 0 then
+    add_message("sys", "Alle Änderungen sind bereits übernommen (keine offenen [STAGE]-Spuren).")
+  else
+    add_message("sys", string.format("%d Entwurfsspur(en) dauerhaft übernommen!", cnt))
+  end
+end
+
+local function do_rollback()
+  local res = session_handler.rollback_last_turn({})
+  add_message("sys", res.message or "Rückgängig ausgeführt.")
+end
+
+-- ---------------------------------------------------------------------------
+-- Render Loop
+-- ---------------------------------------------------------------------------
+
+local function push_theme()
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowRounding(), 6)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameRounding(), 6)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding(), 12, 12)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ItemSpacing(), 8, 8)
+  ImGui.PushStyleColor(ctx, ImGui.Col_WindowBg(), 0x13161BFF)
+  ImGui.PushStyleColor(ctx, ImGui.Col_ChildBg(), 0x1C212BFF)
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg(), 0x1C212BFF)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0x252C39FF)
+  ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0x334155FF)
+  ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive(), 0x1D4ED8FF)
+  ImGui.PushStyleColor(ctx, ImGui.Col_Text(), 0xF3F6FBFF)
+end
+
+local function pop_theme()
+  ImGui.PopStyleColor(ctx, 7)
+  ImGui.PopStyleVar(ctx, 4)
+end
+
+local function loop()
+  poll_pending_job()
+  local live = collect_live_context()
+  local worker_ok = is_worker_alive()
+
+  push_theme()
+  ImGui.SetNextWindowSize(ctx, 360, 680, ImGui.Cond_FirstUseEver())
+
+  local visible, open = ImGui.Begin(ctx, "KI-Assistent", true)
+  if visible then
+    -- 1. Status Header (Ampel)
+    if worker_ok then
+      ImGui.TextColored(ctx, 0x22C55EFF, "● Bereit")
+    else
+      ImGui.TextColored(ctx, 0xEF4444FF, "● Worker wird gestartet…")
+    end
+    ImGui.SameLine(ctx)
+    ImGui.TextColored(ctx, 0x9AA7BDFF, string.format("| %s (%d Spur/en)", live.project_name, live.track_count))
+
+    if #live.selected_track_names > 0 then
+      ImGui.TextColored(ctx, 0x93C5FDFF, "Ausgewählt: " .. table.concat(live.selected_track_names, ", "))
+    end
+    if live.time_selection.active then
+      ImGui.TextColored(
+        ctx,
+        0xFCD34DFF,
+        string.format("Markiert: %.1f s – %.1f s", live.time_selection.start_sec, live.time_selection.end_sec)
+      )
+    end
+    ImGui.Separator(ctx)
+
+    -- 2. 4 Quick Preset Buttons (2x2 grid)
+    local avail_w = ImGui.GetContentRegionAvail(ctx)
+    local half_w = math.max(80, (avail_w - 8) * 0.5)
+    ImGui.BeginDisabled(ctx, is_busy)
+    for i = 1, #PRESETS do
+      if i % 2 == 0 then
+        ImGui.SameLine(ctx)
+      end
+      if ImGui.Button(ctx, PRESETS[i].label, half_w, 34) then
+        submit_prompt(PRESETS[i].prompt)
+      end
+    end
+    ImGui.EndDisabled(ctx)
+
+    ImGui.Separator(ctx)
+
+    -- 3. Scrollable Chat History (fills space above input + bottom buttons)
+    local _, avail_h = ImGui.GetContentRegionAvail(ctx)
+    local chat_h = math.max(120, avail_h - 155)
+    if ImGui.BeginChild(ctx, "chat_scroll", -1, chat_h, ImGui.ChildFlags_Border()) then
+      for i = 1, #messages do
+        local m = messages[i]
+        if m.role == "user" then
+          ImGui.TextColored(ctx, 0x60A5FAFF, "Du:")
+          ImGui.PushTextWrapPos(ctx, 0)
+          ImGui.Text(ctx, m.text)
+          ImGui.PopTextWrapPos(ctx)
+        elseif m.role == "ai" then
+          ImGui.TextColored(ctx, 0x4ADE80FF, "KI-Assistent:")
+          ImGui.PushTextWrapPos(ctx, 0)
+          ImGui.Text(ctx, m.text)
+          ImGui.PopTextWrapPos(ctx)
+        elseif m.role == "sys" then
+          ImGui.PushTextWrapPos(ctx, 0)
+          ImGui.TextColored(ctx, 0x93C5FDFF, m.text)
+          ImGui.PopTextWrapPos(ctx)
+        else
+          ImGui.PushTextWrapPos(ctx, 0)
+          ImGui.TextColored(ctx, 0xF87171FF, m.text)
+          ImGui.PopTextWrapPos(ctx)
+        end
+        ImGui.Spacing(ctx)
+      end
+
+      if is_busy then
+        local dots = string.rep(".", (math.floor(reaper.time_precise() * 3) % 3) + 1)
+        ImGui.TextColored(ctx, 0xFCD34DFF, "Höre rein und arbeite in REAPER" .. dots)
+      end
+
+      if scroll_to_bottom then
+        ImGui.SetScrollHereY(ctx, 1.0)
+        scroll_to_bottom = false
+      end
+      ImGui.EndChild(ctx)
+    end
+
+    -- 4. Multiline Prompt Input + Send Button
+    ImGui.BeginDisabled(ctx, is_busy)
+    local changed, new_text = ImGui.InputTextMultiline(
+      ctx,
+      "##prompt_input",
+      prompt_text,
+      -1,
+      58
+    )
+    if changed then
+      prompt_text = new_text
+    end
+
+    ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0x2563EBFF)
+    ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0x1D4ED8FF)
+    if ImGui.Button(ctx, is_busy and "Arbeite…" or "Ausführen", -1, 34) then
+      submit_prompt(prompt_text)
+    end
+    ImGui.PopStyleColor(ctx, 2)
+
+    -- 5. Big Safety Buttons: Übernehmen (Green) & Rückgängig (Red)
+    local commit_label = (live.staged_count > 0)
+      and string.format("Übernehmen (%d)", live.staged_count)
+      or "Übernehmen"
+
+    ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0x15803DFF)
+    ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0x16A34AFF)
+    if ImGui.Button(ctx, commit_label, half_w, 38) then
+      do_commit()
+    end
+    ImGui.PopStyleColor(ctx, 2)
+
+    ImGui.SameLine(ctx)
+
+    ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0xB91C1CFF)
+    ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0xDC2626FF)
+    if ImGui.Button(ctx, "Rückgängig", half_w, 38) then
+      do_rollback()
+    end
+    ImGui.PopStyleColor(ctx, 2)
+    ImGui.EndDisabled(ctx)
+
+    ImGui.End(ctx)
+  end
+
+  pop_theme()
+
+  if open then
+    reaper.defer(loop)
+  end
+end
+
+-- Startup: ensure background worker is running & register toolbar toggle state
+ensure_worker_started()
+if section_id ~= nil and cmd_id ~= nil and cmd_id ~= 0 then
+  reaper.SetToggleCommandState(section_id, cmd_id, 1)
+  reaper.RefreshToolbar2(section_id, cmd_id)
+  reaper.atexit(function()
+    reaper.SetToggleCommandState(section_id, cmd_id, 0)
+    reaper.RefreshToolbar2(section_id, cmd_id)
+  end)
+end
+
+reaper.defer(loop)

@@ -1,24 +1,23 @@
-# REAPER KI-Assistent (Oberfläche für Nicht-Techniker)
+# REAPER KI-Assistent (Native Sidebar & Web-Fallback)
 
-Einfache deutsche Bedienoberfläche über `http://127.0.0.1:8765`, die im Hintergrund dein **OpenCode-Go-Abo** (`opencode run` + [`opencode.json`](../opencode.json)) und unsere sichere REAPER-Bridge nutzt.
+Für Nicht-Techniker gibt es eine **native, andockbare Sidebar direkt in REAPER** ([`reaper/ai_sidebar.lua`](../reaper/ai_sidebar.lua) via **ReaImGui**), die im Hintergrund dein **OpenCode-Go-Abo** (`opencode run` + [`opencode.json`](../opencode.json)) nutzt – ohne Browser und ohne Terminal.
 
-## Was der Nutzer sieht
-- **Ampel oben:** `● Verbunden mit REAPER` (grün) / `● Bitte REAPER öffnen` (rot)
-- **4 Schnell-Buttons:** Spur als MIDI erkennen · Sound wärmer machen · Schärfe/Zischen mildern · Mix & Lautstärke prüfen
-- **Freitextfeld auf Deutsch**
-- **Zwei große Sicherheits-Buttons unten:**
-  - **Grün (`✓ Übernehmen`)** – macht `[STAGE]`-Spuren dauerhaft
-  - **Rot (`↩ Rückgängig`)** – rollt den letzten KI-Turn mit 1 Klick zurück
+## 1-Klick-Einrichtung (auf deinem PC & später auf Dads PC)
 
-## Einmalige Einrichtung auf dem Ziel-PC
-1. In PowerShell ausführen (richtet REAPER-Autostart ein):
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\setup_for_dad.ps1
-   ```
-2. **OpenCode CLI** installieren und einmalig mit **OpenCode Go** anmelden.
-3. In REAPER einmalig [`reaper/ai_open_assistant.lua`](../reaper/ai_open_assistant.lua) laden und als Toolbar-Button **`KI-Assistent`** ablegen.
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup_for_dad.ps1
+```
 
-## Direktes Starten zum Testen
+Das Skript erledigt automatisch:
+1. Installiert **ReaPack** (`reaper_reapack-x64.dll`) und **ReaImGui** (`reaper_imgui-x64.dll`) direkt nach `%APPDATA%\REAPER\UserPlugins\`.
+2. Erstellt bei Bedarf `bridge/.venv` und `ml/.venv`.
+3. Schreibt [`opencode.json`](../opencode.json) automatisch mit den Pfaden des jeweiligen PCs.
+4. Trägt `agent_worker.lua` + `ai_sidebar.lua` in `%APPDATA%\REAPER\Scripts\__startup.lua` ein.
+
+Danach einmalig **OpenCode CLI** installieren & mit **OpenCode Go** anmelden, REAPER neu starten, und die **KI-Assistent**-Sidebar per Drag/Rechtsklick an den rechten Rand andocken – REAPER merkt sich das dauerhaft.
+
+## Optionaler Web-UI-Fallback (falls ohne ReaImGui)
+
 ```powershell
 bridge\.venv\Scripts\python.exe app\web_harness.py --open
 ```
