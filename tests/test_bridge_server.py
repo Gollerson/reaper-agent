@@ -184,6 +184,51 @@ class TestReaperBridgeService(unittest.TestCase):
         self.assertEqual(worker.seen_jobs[0]["params"]["patches"][0]["type"], "fx_add")
         self.assertEqual(res["result"]["results"][0]["fx_guid"], "{FX-NEW}")
 
+    def test_apply_param_patch_forwards_envelope_points(self) -> None:
+        worker = _FakeWorker(
+            self.root,
+            lambda job: {
+                "ok": True,
+                "job_id": job["job_id"],
+                "action": job["action"],
+                "result": {
+                    "applied_count": 1,
+                    "results": [
+                        {
+                            "index": 0,
+                            "type": "envelope_points",
+                            "target": "track_volume",
+                            "points_written": 3,
+                        }
+                    ],
+                },
+            },
+        )
+        worker.start()
+        try:
+            res = self.service.apply_param_patch(
+                [
+                    {
+                        "type": "envelope_points",
+                        "track_guid": "{TR-1}",
+                        "target": "track_volume",
+                        "points": [
+                            {"time_sec": 0.0, "value_db": -12.0},
+                            {"time_sec": 4.0, "value_db": -6.0},
+                            {"time_sec": 8.0, "value_db": -9.0},
+                        ],
+                    }
+                ],
+                turn_id="env-test",
+            )
+        finally:
+            worker.stop()
+
+        self.assertTrue(res["ok"])
+        sent = worker.seen_jobs[0]["params"]["patches"][0]
+        self.assertEqual(sent["type"], "envelope_points")
+        self.assertEqual(len(sent["points"]), 3)
+
     def test_apply_stage_midi_parses_mid_file_and_routes(self) -> None:
         mid_path = self.root / "piano.mid"
         write_simple_midi_file(

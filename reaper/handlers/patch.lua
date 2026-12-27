@@ -359,6 +359,91 @@ local function resolve_and_validate_patch(idx, patch, tracks, fx_by_track, epsil
       skip_if_exists = (patch.skip_if_exists == true),
     }, nil
 
+  elseif ptype == "envelope_points" then
+    local target = tostring(patch.target or "")
+    if target ~= "track_volume" and target ~= "track_pan" and target ~= "fx_param" then
+      return nil, string.format(
+        "%s: envelope_points 'target' must be 'track_volume', 'track_pan', or 'fx_param' (got '%s')",
+        prefix, target
+      )
+    end
+    local fx_guid, fx_idx, param_index = nil, nil, nil
+    if target == "fx_param" then
+      fx_guid = tostring(patch.fx_guid or "")
+      fx_idx = fx_by_track[track_guid] and fx_by_track[track_guid][fx_guid]
+      if fx_idx == nil then
+        return nil, string.format("%s: fx_guid not found on track: '%s'", prefix, fx_guid)
+      end
+      param_index = tonumber(patch.param_index)
+      local total = reaper.TrackFX_GetNumParams(tr, fx_idx)
+      if not param_index or param_index ~= math.floor(param_index) or param_index < 0 or param_index >= total then
+        return nil, string.format("%s: invalid param_index %s (FX has %d params)", prefix, tostring(patch.param_index), total)
+      end
+    end
+    local raw_pts = patch.points
+    if type(raw_pts) ~= "table" or #raw_pts == 0 then
+      return nil, prefix .. ": envelope_points requires a non-empty 'points' array"
+    end
+    local validated_pts = {}
+    for pi = 1, #raw_pts do
+      local pt = raw_pts[pi]
+      if type(pt) ~= "table" then
+        return nil, string.format("%s.points[%d]: must be an object", prefix, pi - 1)
+      end
+      local t_sec = tonumber(pt.time_sec)
+      if not t_sec or t_sec ~= t_sec or t_sec < 0 then
+        return nil, string.format("%s.points[%d]: 'time_sec' must be >= 0", prefix, pi - 1)
+      end
+      local val = nil
+      local is_db = false
+      if target == "track_volume" then
+        if pt.value_db ~= nil then
+          local rerr = check_number_range(pt.value_db, -150.0, 12.0, "value_db")
+          if rerr then return nil, string.format("%s.points[%d]: %s", prefix, pi - 1, rerr) end
+          val = pt.value_db
+          is_db = true
+        else
+          local rerr = check_number_range(pt.value, 0.0, 4.0, "value")
+          if rerr then return nil, string.format("%s.points[%d]: %s", prefix, pi - 1, rerr) end
+          val = pt.value
+        end
+      elseif target == "track_pan" then
+        local rerr = check_number_range(pt.value, -1.0, 1.0, "value")
+        if rerr then return nil, string.format("%s.points[%d]: %s", prefix, pi - 1, rerr) end
+        val = pt.value
+      else -- fx_param
+        local v_in = (pt.value_norm ~= nil) and pt.value_norm or pt.value
+        local rerr = check_number_range(v_in, 0.0, 1.0, "value")
+        if rerr then return nil, string.format("%s.points[%d]: %s", prefix, pi - 1, rerr) end
+        val = v_in
+      end
+      local shape = tonumber(pt.shape) or 0
+      if shape < 0 or shape > 5 or shape ~= math.floor(shape) then
+        shape = 0
+      end
+      local tension = tonumber(pt.tension) or 0.0
+      if tension < -1.0 then tension = -1.0 elseif tension > 1.0 then tension = 1.0 end
+      validated_pts[#validated_pts + 1] = {
+        time_sec = t_sec,
+        value = val,
+        is_db = is_db,
+        shape = shape,
+        tension = tension,
+      }
+    end
+    return {
+      index = idx,
+      type = ptype,
+      track_guid = track_guid,
+      tr = tr,
+      target = target,
+      fx_guid = fx_guid,
+      fx_idx = fx_idx,
+      param_index = param_index,
+      points = validated_pts,
+      clear_range = (patch.clear_range ~= false),
+    }, nil
+
   else
     return nil, string.format("%s: unsupported patch type '%s'", prefix, ptype)
   end
@@ -529,6 +614,87 @@ local function apply_validated_patch(item)
       fx_name = actual_name,
       actual_value = fx_guid,
       actual_display = "added " .. tostring(actual_name),
+    }
+
+  elseif item.type == "envelope_points" then
+    local env = nil
+    if item.target == "fx_param" then
+      env = reaper.GetFXEnvelope(item.tr, item.fx_idx, item.param_index, true)
+    else
+      local env_name = (item.target == "track_volume") and "Volume" or "Pan"
+      env = reaper.GetTrackEnvelopeByName(item.tr, env_name)
+      if not env then
+        -- Save track selection, select only target track, toggle envelope visible to create it
+        local saved_sel = {}
+        local total = reaper.CountTracks(0)
+        for t = 0, total - 1 do
+          local tr_i = reaper.GetTrack(0, t)
+          if tr_i and reaper.IsTrackSelected(tr_i) then
+            saved_sel[#saved_sel + 1] = tr_i
+          end
+          if tr_i then
+            reaper.SetTrackSelected(tr_i, tr_i == item.tr)
+          end
+        end
+        local action_id = (item.target == "track_volume") and 40406 or 40407
+        reaper.Main_OnCommand(action_id, 0)
+        for t = 0, total - 1 do
+          local tr_i = reaper.GetTrack(0, t)
+          if tr_i then
+            reaper.SetTrackSelected(tr_i, false)
+          end
+        end
+        for s_i = 1, #saved_sel do
+          if reaper.ValidatePtr2(0, saved_sel[s_i], "MediaTrack*") then
+            reaper.SetTrackSelected(saved_sel[s_i], true)
+          end
+        end
+        env = reaper.GetTrackEnvelopeByName(item.tr, env_name)
+      end
+    end
+
+    if not env then
+      error("ENVELOPE_ERROR: could not create/open envelope '" .. tostring(item.target) .. "'")
+    end
+
+    local t_min = item.points[1].time_sec
+    local t_max = item.points[1].time_sec
+    for i = 2, #item.points do
+      if item.points[i].time_sec < t_min then t_min = item.points[i].time_sec end
+      if item.points[i].time_sec > t_max then t_max = item.points[i].time_sec end
+    end
+
+    if item.clear_range then
+      reaper.DeleteEnvelopePointRange(env, math.max(0.0, t_min - 0.001), t_max + 0.001)
+    end
+
+    local scale_mode = (item.target == "track_volume") and reaper.GetEnvelopeScalingMode(env) or 0
+    for i = 1, #item.points do
+      local pt = item.points[i]
+      local raw_val = pt.value
+      if item.target == "track_volume" then
+        local lin = pt.is_db and db_to_linear(pt.value) or pt.value
+        raw_val = reaper.ScaleToEnvelopeMode(scale_mode, lin)
+      elseif item.target == "track_pan" then
+        -- REAPER Pan envelope is inverted (+1 = Left, -1 = Right) vs D_PAN (-1 = Left, +1 = Right)
+        raw_val = -pt.value
+      end
+      reaper.InsertEnvelopePoint(env, pt.time_sec, raw_val, pt.shape, pt.tension, false, true)
+    end
+    reaper.Envelope_SortPoints(env)
+
+    return {
+      index = item.index,
+      type = item.type,
+      track_guid = item.track_guid,
+      target = item.target,
+      fx_guid = item.fx_guid,
+      param_index = item.param_index,
+      points_written = #item.points,
+      start_sec = t_min,
+      end_sec = t_max,
+      actual_value = #item.points,
+      actual_display = string.format("%d envelope point(s) [%.2f-%.2fs]", #item.points, t_min, t_max),
     }
   end
 end

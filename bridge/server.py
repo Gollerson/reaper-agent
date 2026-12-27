@@ -121,6 +121,7 @@ def apply_param_patch(
     - fx_param: {type, track_guid, fx_guid, param_index, before_norm, after_norm}
     - fx_meta: {type, track_guid, fx_guid, field: "enabled"|"wet", before, after}
     - fx_add: {type, track_guid, fx_name, position?, skip_if_exists?}
+    - envelope_points: {type, track_guid, target: "track_volume"|"track_pan"|"fx_param", fx_guid?, param_index?, clear_range?, points: [{time_sec, value|value_db|value_norm, shape?, tension?}]}
     - track_param: {type, track_guid, field: "volume"|"volume_db"|"pan"|"mute"|"solo", before, after}
     - send_param: {type, track_guid, send_index|dest_track_guid, field: "volume"|"volume_db"|"mute", before, after}
 
