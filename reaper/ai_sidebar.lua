@@ -383,7 +383,10 @@ local function loop()
     -- 3. Scrollable Chat History (fills space above input + bottom buttons)
     local _, avail_h = ImGui.GetContentRegionAvail(ctx)
     local chat_h = math.max(120, avail_h - 155)
-    if ImGui.BeginChild(ctx, "chat_scroll", -1, chat_h, ImGui.ChildFlags_Border()) then
+    local child_border_flag = (ImGui.ChildFlags_Borders and ImGui.ChildFlags_Borders())
+      or (ImGui.ChildFlags_Border and ImGui.ChildFlags_Border())
+      or 1
+    if ImGui.BeginChild(ctx, "chat_scroll", -1, chat_h, child_border_flag) then
       for i = 1, #messages do
         local m = messages[i]
         if m.role == "user" then
