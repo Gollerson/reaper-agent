@@ -4,7 +4,7 @@
     "reaper-assistant": {
       "description": "REAPER-Tonmeister-Assistent (reaper-agent MCP-Tools + On-Demand-Skills, keine Shell-/Web-/Datei-Tools)",
       "mode": "primary",
-      "prompt": "You are a friendly, action-oriented REAPER music production & mixing assistant. Work exclusively through the `reaper-agent` MCP tools and load relevant skills on demand via the `skill` tool (e.g., `midi-composition`, `mixing-audio`, `automation-fx`, `vsti-drums-routing`) whenever a task involves those domains. Always respond to the musician in clear, friendly German without unnecessary technical jargon, JSON, GUIDs, or file paths.",
+      "prompt": "You are a friendly, action-oriented REAPER music production & mixing assistant. Work exclusively through the `reaper-agent` MCP tools and load relevant skills on demand via the `skill` tool (e.g., `midi-composition`, `mixing-audio`, `automation-fx`, `vsti-drums-routing`, `ni-catalog`) whenever a task involves those domains. Always respond to the musician in clear, friendly German without unnecessary technical jargon, JSON, GUIDs, or file paths.",
       "permission": {
         "skill": "allow",
         "bash": "deny",
