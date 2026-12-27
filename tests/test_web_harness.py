@@ -214,6 +214,55 @@ class TestWebHarness(unittest.TestCase):
         parsed = json.loads(res_path.read_text(encoding="utf-8"))
         self.assertTrue(parsed["ok"])
         self.assertIn("druckvoller", parsed["reply"])
+        self.assertEqual(parsed["session_id"], "ses_mock_001")
+        self.assertGreater(len(parsed["trace"]), 0)
+
+    def test_parse_opencode_json_line_variants(self) -> None:
+        from app.agent_runner import parse_opencode_json_line
+
+        e1 = parse_opencode_json_line(
+            '{"type":"reasoning","sessionID":"ses_1","part":{"type":"reasoning","text":"Prüfe Hall"}}'
+        )
+        self.assertEqual(e1["kind"], "thinking")
+        self.assertEqual(e1["session_id"], "ses_1")
+        self.assertIn("Hall", e1["text"])
+
+        e2 = parse_opencode_json_line(
+            '{"type":"tool_use","sessionID":"ses_1","part":{"tool":"get_state_snapshot","state":{"status":"completed"}}}'
+        )
+        self.assertEqual(e2["kind"], "tool")
+        self.assertIn("get_state_snapshot", e2["text"])
+
+        e3 = parse_opencode_json_line(
+            '{"type":"text","sessionID":"ses_1","part":{"type":"text","text":"Fertig!"}}'
+        )
+        self.assertEqual(e3["kind"], "text")
+        self.assertEqual(e3["text"], "Fertig!")
+
+    def test_sidebar_job_list_models(self) -> None:
+        import subprocess
+        import sys
+
+        out_path = self.root / "models.json"
+        env = os.environ.copy()
+        env["REAPER_AGENT_RUNNER_MODE"] = "mock"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve().parent.parent / "app" / "sidebar_job.py"),
+                "--list-models",
+                "--out",
+                str(out_path),
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertTrue(data["available"])
+        self.assertIn("opencode-go/mock-fast", data["models"])
 
 
 if __name__ == "__main__":

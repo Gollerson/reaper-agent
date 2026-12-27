@@ -1,19 +1,26 @@
-"""Swappable headless agent runner for the Dad-friendly REAPER harness.
+"""OpenCode CLI wrapper for the REAPER sidebar & web harness.
 
-Default backend uses the local OpenCode CLI (`opencode run ...`) backed by the
-user's OpenCode Go subscription and the repo's preconfigured `opencode.json`
-MCP server (`reaper-agent`).
+Supports:
+- Native `opencode.exe` resolution on Windows (avoids cmd.exe newline truncation)
+- Dynamic model listing (`opencode models`) and `--model` forwarding
+- Native OpenCode sessions (`--session <id>`)
+- Live `--format json --thinking --auto` NDJSON streaming into a live status file
+  so REAPER's ReaImGui sidebar displays live thinking & tool calls in real time
+- Clean process-tree cancellation (`taskkill /T /F`)
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
+import threading
+import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
@@ -42,7 +49,9 @@ def _format_context_hint(reaper_status: dict[str, Any] | None) -> str:
     lines: list[str] = ["Aktueller REAPER-Kontext:"]
     tracks = reaper_status.get("tracks") or []
     if tracks:
-        names = ", ".join(t.get("name") or f"Spur {t.get('index', 0) + 1}" for t in tracks[:12])
+        names = ", ".join(
+            t.get("name") or f"Spur {t.get('index', 0) + 1}" for t in tracks[:12]
+        )
         lines.append(f"- Spuren ({len(tracks)}): {names}")
     sel_tracks = reaper_status.get("selected_track_names") or []
     if sel_tracks:
@@ -84,13 +93,15 @@ def build_agent_prompt(
     turn_id: str,
     reaper_status: dict[str, Any] | None = None,
     history: list[dict[str, Any]] | None = None,
+    has_native_session: bool = False,
 ) -> str:
     parts = [
         f"AUFTRAG DES MUSIKERS (direkt in REAPER umsetzen):\n{user_message.strip()}",
     ]
-    hist = _format_history(history)
-    if hist:
-        parts.append(hist)
+    if not has_native_session:
+        hist = _format_history(history)
+        if hist:
+            parts.append(hist)
     ctx = _format_context_hint(reaper_status)
     if ctx:
         parts.append(ctx)
@@ -98,8 +109,86 @@ def build_agent_prompt(
     return "\n\n".join(parts)
 
 
+def parse_opencode_json_line(line: str) -> dict[str, Any] | None:
+    """Parse one NDJSON line emitted by `opencode run --format json --thinking`.
+
+    Normalizes across OpenCode v1/v2 event schemas into:
+      {"kind": "thinking"|"tool"|"text"|"meta", "text": str, "session_id": str|None}
+    """
+    stripped = strip_ansi(line).strip()
+    if not stripped:
+        return None
+    if not stripped.startswith("{"):
+        return {"kind": "text", "text": stripped, "session_id": None}
+
+    try:
+        obj = json.loads(stripped)
+    except json.JSONDecodeError:
+        return {"kind": "text", "text": stripped, "session_id": None}
+
+    if not isinstance(obj, dict):
+        return None
+
+    session_id = (
+        obj.get("sessionID")
+        or obj.get("session_id")
+        or (obj.get("part") or {}).get("sessionID")
+        or (obj.get("part") or {}).get("session_id")
+    )
+    if session_id is not None:
+        session_id = str(session_id)
+
+    ev_type = str(obj.get("type") or "").lower()
+    part = obj.get("part") if isinstance(obj.get("part"), dict) else {}
+    part_type = str(part.get("type") or "").lower()
+
+    # Thinking / reasoning events
+    if ev_type in ("reasoning", "thinking") or part_type in ("reasoning", "thinking"):
+        txt = str(part.get("text") or obj.get("text") or obj.get("thinking") or "").strip()
+        return {"kind": "thinking", "text": txt, "session_id": session_id}
+
+    # Tool use / tool call events
+    if "tool" in ev_type or "tool" in part_type:
+        tool_name = str(
+            part.get("tool")
+            or part.get("name")
+            or obj.get("tool")
+            or obj.get("name")
+            or "tool"
+        )
+        state = part.get("state") if isinstance(part.get("state"), dict) else {}
+        status = str(state.get("status") or obj.get("status") or "").strip()
+        title = str(state.get("title") or "").strip()
+        label = tool_name
+        if title:
+            label = f"{tool_name}: {title}"
+        elif status:
+            label = f"{tool_name} ({status})"
+        return {"kind": "tool", "text": label, "session_id": session_id}
+
+    # Assistant text output
+    if ev_type in ("text", "message", "assistant") or part_type == "text":
+        txt = str(part.get("text") or obj.get("text") or obj.get("content") or "")
+        return {"kind": "text", "text": txt, "session_id": session_id}
+
+    # Metadata / step events (capture session_id if present)
+    if session_id:
+        return {"kind": "meta", "text": "", "session_id": session_id}
+    return None
+
+
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.tmp")
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    with tmp.open("wb") as fh:
+        fh.write(data)
+        fh.flush()
+    os.replace(tmp, path)
+
+
 class OpenCodeRunner:
-    """Runs `opencode run` headlessly in the workspace directory (OpenCode Go)."""
+    """Runs `opencode run --format json --thinking` headlessly (OpenCode Go)."""
 
     def __init__(
         self,
@@ -109,13 +198,12 @@ class OpenCodeRunner:
         timeout_sec: float = 180.0,
     ) -> None:
         self.root_dir = Path(root_dir)
-        self.executable = executable or os.environ.get("REAPER_AGENT_OPENCODE_BIN") or "opencode"
+        self.executable = (
+            executable or os.environ.get("REAPER_AGENT_OPENCODE_BIN") or "opencode"
+        )
         self.timeout_sec = float(timeout_sec)
 
     def _resolve_executable(self) -> str | None:
-        # On Windows, npm installs a `.cmd` wrapper that delegates to the native
-        # `opencode.exe`. Invoking `.cmd` directly truncates multiline arguments
-        # at the first newline inside cmd.exe, so resolve the native `.exe` first!
         if os.name == "nt" and self.executable.lower() == "opencode":
             direct_exe = shutil.which("opencode.exe")
             if direct_exe:
@@ -152,13 +240,48 @@ class OpenCodeRunner:
             else None,
         }
 
+    def list_models(self) -> list[str]:
+        """Return available model IDs from `opencode models`."""
+        if os.environ.get("REAPER_AGENT_RUNNER_MODE") == "mock":
+            return ["opencode-go/mock-fast", "opencode-go/mock-pro"]
+        resolved = self._resolve_executable()
+        if not resolved:
+            return []
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            proc = subprocess.run(
+                [resolved, "models"],
+                cwd=str(self.root_dir),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=15.0,
+                creationflags=creationflags,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return []
+        if proc.returncode != 0:
+            return []
+        models: list[str] = []
+        for ln in (proc.stdout or "").splitlines():
+            clean = strip_ansi(ln).strip()
+            if clean and "/" in clean and " " not in clean:
+                models.append(clean)
+        return models
+
     def run(
         self,
         user_message: str,
         *,
         reaper_status: dict[str, Any] | None = None,
         history: list[dict[str, Any]] | None = None,
+        model: str | None = None,
+        session_id: str | None = None,
         cancel_flag_path: Path | None = None,
+        live_status_path: Path | None = None,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         clean_msg = (user_message or "").strip()
         if not clean_msg:
@@ -171,11 +294,18 @@ class OpenCodeRunner:
         turn_id = f"dad-{uuid.uuid4().hex[:8]}"
 
         if os.environ.get("REAPER_AGENT_RUNNER_MODE") == "mock":
+            trace = [
+                {"kind": "thinking", "text": "Prüfe das Projekt und plane die Anpassung."},
+                {"kind": "tool", "text": "get_state_snapshot (ok)"},
+            ]
             return {
                 "ok": True,
                 "turn_id": turn_id,
+                "session_id": session_id or "ses_mock_001",
+                "model": model or "(Standard)",
                 "engine": "mock",
                 "reply": f"Verstanden! Ich habe deinen Wunsch umgesetzt: „{clean_msg}“. Hör gern mal rein!",
+                "trace": trace,
             }
 
         resolved = self._resolve_executable()
@@ -195,19 +325,22 @@ class OpenCodeRunner:
             turn_id=turn_id,
             reaper_status=reaper_status,
             history=history,
+            has_native_session=bool(session_id),
         )
         if resolved.lower().endswith((".cmd", ".bat")):
-            # cmd.exe truncates CLI arguments at newlines; flatten if using a batch shim.
             full_prompt = re.sub(r"[\r\n]+", " | ", full_prompt)
 
-        # Hide console window on Windows when launched from pythonw.exe
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        import threading
-        import time
+        cmd = [resolved, "run", "--format", "json", "--thinking", "--auto"]
+        if model and model.strip() and model.strip() != "(Standard)":
+            cmd.extend(["--model", model.strip()])
+        if session_id and session_id.strip():
+            cmd.extend(["--session", session_id.strip()])
+        cmd.append(full_prompt)
 
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
             proc = subprocess.Popen(
-                [resolved, "run", full_prompt],
+                cmd,
                 cwd=str(self.root_dir),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -224,20 +357,86 @@ class OpenCodeRunner:
                 "reply": f"Konnte OpenCode nicht starten: {exc}",
             }
 
-        out_buf: list[str] = []
+        text_parts: list[str] = []
+        trace_events: list[dict[str, str]] = []
         err_buf: list[str] = []
+        captured_session: list[str | None] = [session_id]
+        current_step: list[str] = ["Starte OpenCode…"]
+        state_lock = threading.Lock()
 
-        def _drain(stream: Any, target: list[str]) -> None:
+        def _flush_live() -> None:
+            if live_status_path is None:
+                return
+            with state_lock:
+                payload = {
+                    "status": "running",
+                    "session_id": captured_session[0],
+                    "current_step": current_step[0],
+                    "events": trace_events[-20:],
+                    "partial_text": "".join(text_parts)[-600:],
+                }
             try:
-                target.append(stream.read())
+                _write_json_atomic(live_status_path, payload)
+            except OSError:
+                pass
+
+        _flush_live()
+
+        def _read_stdout() -> None:
+            assert proc.stdout is not None
+            try:
+                for raw_line in proc.stdout:
+                    ev = parse_opencode_json_line(raw_line)
+                    if not ev:
+                        continue
+                    with state_lock:
+                        if ev.get("session_id"):
+                            captured_session[0] = ev["session_id"]
+                        kind = ev["kind"]
+                        txt = ev.get("text") or ""
+                        if kind == "thinking" and txt:
+                            # Merge consecutive thinking chunks cleanly
+                            if trace_events and trace_events[-1]["kind"] == "thinking":
+                                trace_events[-1]["text"] += txt
+                            else:
+                                trace_events.append({"kind": "thinking", "text": txt})
+                            current_step[0] = "Denke nach…"
+                        elif kind == "tool" and txt:
+                            # Avoid duplicating identical consecutive tool updates
+                            if not (
+                                trace_events
+                                and trace_events[-1]["kind"] == "tool"
+                                and trace_events[-1]["text"] == txt
+                            ):
+                                trace_events.append({"kind": "tool", "text": txt})
+                            current_step[0] = f"Tool: {txt}"
+                        elif kind == "text" and txt:
+                            text_parts.append(txt)
+                            current_step[0] = "Formuliere Antwort…"
+                    if on_event is not None:
+                        try:
+                            on_event(ev)
+                        except Exception:  # noqa: BLE001
+                            pass
+                    _flush_live()
             finally:
                 try:
-                    stream.close()
+                    proc.stdout.close()
                 except OSError:
                     pass
 
-        t_out = threading.Thread(target=_drain, args=(proc.stdout, out_buf), daemon=True)
-        t_err = threading.Thread(target=_drain, args=(proc.stderr, err_buf), daemon=True)
+        def _read_stderr() -> None:
+            assert proc.stderr is not None
+            try:
+                err_buf.append(proc.stderr.read())
+            finally:
+                try:
+                    proc.stderr.close()
+                except OSError:
+                    pass
+
+        t_out = threading.Thread(target=_read_stdout, daemon=True)
+        t_err = threading.Thread(target=_read_stderr, daemon=True)
         t_out.start()
         t_err.start()
 
@@ -269,11 +468,19 @@ class OpenCodeRunner:
         t_out.join(timeout=3.0)
         t_err.join(timeout=3.0)
 
+        if live_status_path is not None:
+            try:
+                live_status_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
         if cancelled:
             return {
                 "ok": False,
                 "error_code": "CANCELLED",
                 "turn_id": turn_id,
+                "session_id": captured_session[0],
+                "trace": trace_events[-20:],
                 "reply": "Anfrage wurde abgebrochen.",
             }
 
@@ -282,31 +489,37 @@ class OpenCodeRunner:
                 "ok": False,
                 "error_code": "AGENT_TIMEOUT",
                 "turn_id": turn_id,
+                "session_id": captured_session[0],
+                "trace": trace_events[-20:],
                 "reply": (
-                    "Das hat leider zu lange gedauert. Versuch es am besten mit einem "
-                    "kürzeren markierten Zeitbereich in REAPER."
+                    "Das hat leider zu lange gedauert. Versuch es mit einem schnelleren "
+                    "Modell im Dropdown oder einem kürzeren markierten Zeitbereich."
                 ),
             }
 
-        stdout_clean = strip_ansi("".join(out_buf)).strip()
+        reply_clean = strip_ansi("".join(text_parts)).strip()
         stderr_clean = strip_ansi("".join(err_buf)).strip()
 
-        if proc.returncode != 0:
-            detail = stderr_clean or stdout_clean or f"Exit-Code {proc.returncode}"
+        if proc.returncode != 0 and not reply_clean:
+            detail = stderr_clean or f"Exit-Code {proc.returncode}"
             return {
                 "ok": False,
                 "error_code": "AGENT_ERROR",
                 "turn_id": turn_id,
+                "session_id": captured_session[0],
+                "trace": trace_events[-20:],
                 "reply": (
                     "Die KI konnte die Anfrage gerade nicht abschließen. "
                     f"Hinweis: {detail[:260]}"
                 ),
             }
 
-        reply_text = stdout_clean or "Fertig! Hör gern einmal in REAPER rein."
         return {
             "ok": True,
             "turn_id": turn_id,
+            "session_id": captured_session[0],
+            "model": model or "(Standard)",
             "engine": "opencode",
-            "reply": reply_text,
+            "reply": reply_clean or "Fertig! Hör gern einmal in REAPER rein.",
+            "trace": trace_events[-20:],
         }

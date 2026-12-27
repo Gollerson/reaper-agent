@@ -1,7 +1,10 @@
--- Native dockable REAPER Sidebar (ReaImGui) for non-technical musicians.
--- Features: Live status indicator, 4 quick preset buttons, German chat history,
--- multiline prompt input, and big green/red Commit & Rollback safety buttons.
--- Non-blocking: executes OpenCode Go asynchronously via pythonw.exe + file IPC.
+-- Native dockable REAPER Sidebar (ReaImGui) acting as a clean OpenCode Go wrapper.
+-- Features:
+--   * Honest status indicator (REAPER worker + OpenCode CLI)
+--   * Dynamic OpenCode model dropdown (`--model` forwarding)
+--   * Native OpenCode sessions (`--session` continuity + `Neu` reset)
+--   * Live Thinking & Tool-Call stream while working + collapsible Details per answer
+--   * 4 Quick Presets, multiline input, Red Cancel button, Green Commit & Red Rollback
 
 local _, script_path, section_id, cmd_id = reaper.get_action_context()
 script_path = (script_path or ""):gsub("\\", "/")
@@ -46,11 +49,13 @@ else
     end,
   })
 end
+
 local json = require("json")
 local session_handler = require("handlers.session")
 
 local IPC_DIR = root_dir .. "/ipc"
 local HEARTBEAT_PATH = IPC_DIR .. "/heartbeat.json"
+local MODELS_CACHE_PATH = IPC_DIR .. "/opencode_models.json"
 local WORKER_LUA = reaper_dir .. "/agent_worker.lua"
 local SIDEBAR_JOB_PY = root_dir .. "/app/sidebar_job.py"
 
@@ -175,7 +180,7 @@ local function collect_live_context()
 end
 
 -- ---------------------------------------------------------------------------
--- UI State
+-- UI State & Model Cache
 -- ---------------------------------------------------------------------------
 
 local ctx = ImGui.CreateContext("REAPER KI-Assistent Sidebar")
@@ -184,14 +189,25 @@ local is_busy = false
 local active_req_path = nil
 local active_res_path = nil
 local active_cancel_path = nil
+local active_live_path = nil
 local busy_started_at = 0
+local last_live_poll = 0
+local live_state = nil
 local scroll_to_bottom = false
 local job_counter = 0
+
+local active_session_id = nil
+local opencode_available = nil -- nil = checking, true/false once loaded
+local available_models = { "(Standard)" }
+local selected_model = "(Standard)"
+local models_loading = false
+local last_models_poll = 0
 
 local messages = {
   {
     role = "ai",
     text = "Hallo! Sag mir einfach, was ich in REAPER für dich machen soll – oder klick auf eine der Schnelltasten.\n\nMit „Rückgängig“ unten ist jede Änderung mit einem Klick wieder weg.",
+    trace = nil,
   },
 }
 
@@ -214,14 +230,54 @@ local PRESETS = {
   },
 }
 
-local function add_message(role, text)
-  messages[#messages + 1] = { role = role, text = tostring(text) }
+local function load_models_cache()
+  local raw = read_file(MODELS_CACHE_PATH)
+  if not raw or #raw == 0 then
+    return false
+  end
+  local ok, data = pcall(json.decode, raw)
+  if not ok or type(data) ~= "table" then
+    return false
+  end
+  opencode_available = (data.available == true)
+  local list = { "(Standard)" }
+  if type(data.models) == "table" then
+    for i = 1, #data.models do
+      local m = tostring(data.models[i] or "")
+      if m ~= "" then
+        list[#list + 1] = m
+      end
+    end
+  end
+  available_models = list
+  models_loading = false
+  return true
+end
+
+local function refresh_models_async()
+  if models_loading then
+    return
+  end
+  models_loading = true
+  os.remove(MODELS_CACHE_PATH)
+  local cmd = string.format(
+    '"%s" "%s" --list-models --out "%s"',
+    PYTHONW, SIDEBAR_JOB_PY, MODELS_CACHE_PATH
+  )
+  reaper.ExecProcess(cmd, -1)
+end
+
+local function add_message(role, text, trace)
+  messages[#messages + 1] = {
+    role = role,
+    text = tostring(text),
+    trace = (type(trace) == "table" and #trace > 0) and trace or nil,
+  }
   scroll_to_bottom = true
 end
 
 local function collect_recent_history()
   local hist = {}
-  -- Skip the initial static welcome greeting at index 1
   for i = 2, #messages do
     local m = messages[i]
     if m.role == "user" or m.role == "ai" then
@@ -255,11 +311,14 @@ local function submit_prompt(text)
   local req_path = IPC_DIR .. "/sidebar_req_" .. job_key .. ".json"
   local res_path = IPC_DIR .. "/sidebar_res_" .. job_key .. ".json"
   local cancel_path = IPC_DIR .. "/sidebar_cancel_" .. job_key .. ".flag"
+  local live_path = IPC_DIR .. "/sidebar_live_" .. job_key .. ".json"
 
   local ok_w = write_json_atomic(req_path, {
     prompt = clean,
     reaper_status = collect_live_context(),
     history = history_before,
+    model = (selected_model ~= "(Standard)") and selected_model or nil,
+    session_id = active_session_id,
   })
   if not ok_w then
     add_message("err", "Konnte Anfrage-Datei nicht schreiben.")
@@ -267,8 +326,8 @@ local function submit_prompt(text)
   end
 
   local cmd = string.format(
-    '"%s" "%s" --req "%s" --res "%s" --cancel "%s"',
-    PYTHONW, SIDEBAR_JOB_PY, req_path, res_path, cancel_path
+    '"%s" "%s" --req "%s" --res "%s" --cancel "%s" --live "%s"',
+    PYTHONW, SIDEBAR_JOB_PY, req_path, res_path, cancel_path, live_path
   )
   reaper.ExecProcess(cmd, -1)
 
@@ -276,7 +335,11 @@ local function submit_prompt(text)
   active_req_path = req_path
   active_res_path = res_path
   active_cancel_path = cancel_path
+  active_live_path = live_path
+  live_state = { current_step = "Starte OpenCode…", events = {}, partial_text = "" }
   busy_started_at = reaper.time_precise()
+  last_live_poll = 0
+  scroll_to_bottom = true
 end
 
 local function cancel_active_job()
@@ -291,8 +354,32 @@ local function cancel_active_job()
 end
 
 local function poll_pending_job()
+  local now = reaper.time_precise()
+
+  if models_loading and (now - last_models_poll) >= 0.3 then
+    last_models_poll = now
+    if reaper.file_exists(MODELS_CACHE_PATH) then
+      load_models_cache()
+    end
+  end
+
   if not is_busy or not active_res_path then
     return
+  end
+
+  -- Poll live thinking/tool stream ~6x/sec
+  if active_live_path and (now - last_live_poll) >= 0.16 then
+    last_live_poll = now
+    if reaper.file_exists(active_live_path) then
+      local lraw = read_file(active_live_path)
+      if lraw and #lraw > 0 then
+        local ok_l, parsed_l = pcall(json.decode, lraw)
+        if ok_l and type(parsed_l) == "table" then
+          live_state = parsed_l
+          scroll_to_bottom = true
+        end
+      end
+    end
   end
 
   if reaper.file_exists(active_res_path) then
@@ -302,9 +389,15 @@ local function poll_pending_job()
       if active_req_path then
         os.remove(active_req_path)
       end
+      if active_live_path then
+        os.remove(active_live_path)
+      end
       local ok_dec, res = pcall(json.decode, raw)
       if ok_dec and type(res) == "table" then
-        add_message(res.ok and "ai" or "err", res.reply or "Fertig!")
+        if res.session_id and tostring(res.session_id) ~= "" then
+          active_session_id = tostring(res.session_id)
+        end
+        add_message(res.ok and "ai" or "err", res.reply or "Fertig!", res.trace)
       else
         add_message("err", "Antwort konnte nicht gelesen werden.")
       end
@@ -312,21 +405,27 @@ local function poll_pending_job()
       active_req_path = nil
       active_res_path = nil
       active_cancel_path = nil
+      active_live_path = nil
+      live_state = nil
       return
     end
   end
 
-  -- Guard against stalled subprocess (210s)
-  if (reaper.time_precise() - busy_started_at) > 210.0 then
+  if (now - busy_started_at) > 210.0 then
     cancel_active_job()
     if active_req_path then
       os.remove(active_req_path)
+    end
+    if active_live_path then
+      os.remove(active_live_path)
     end
     is_busy = false
     active_req_path = nil
     active_res_path = nil
     active_cancel_path = nil
-    add_message("err", "Zeitüberschreitung – bitte versuche es mit einem kürzeren Zeitbereich erneut.")
+    active_live_path = nil
+    live_state = nil
+    add_message("err", "Zeitüberschreitung – wähle oben ggf. ein schnelleres Modell oder einen kürzeren Bereich.")
   end
 end
 
@@ -375,36 +474,80 @@ local function pop_theme()
   ImGui.PopStyleVar(ctx, 4)
 end
 
+local function render_trace_events(events)
+  if type(events) ~= "table" then
+    return
+  end
+  for ti = 1, #events do
+    local ev = events[ti]
+    if type(ev) == "table" and ev.text and ev.text ~= "" then
+      ImGui.PushTextWrapPos(ctx, 0)
+      if ev.kind == "tool" then
+        ImGui.TextColored(ctx, 0x38BDF8FF, "[Tool] " .. tostring(ev.text))
+      else
+        ImGui.TextColored(ctx, 0x9AA7BDFF, tostring(ev.text))
+      end
+      ImGui.PopTextWrapPos(ctx)
+    end
+  end
+end
+
 local function loop()
   poll_pending_job()
   local live = collect_live_context()
   local worker_ok = is_worker_alive()
 
   push_theme()
-  -- Dock into REAPER's Docker by default on first use (negative IDs = REAPER docker slots)
   if ImGui.SetNextWindowDockID then
     ImGui.SetNextWindowDockID(ctx, -1, ImGui.Cond_FirstUseEver())
   end
-  ImGui.SetNextWindowSize(ctx, 360, 680, ImGui.Cond_FirstUseEver())
+  ImGui.SetNextWindowSize(ctx, 380, 720, ImGui.Cond_FirstUseEver())
 
   local visible, open = ImGui.Begin(ctx, "KI-Assistent", true)
   if visible then
-    -- 1. Status Header (Ampel) + Neuer Chat
-    if worker_ok then
-      ImGui.TextColored(ctx, 0x22C55EFF, "● Bereit")
+    -- 1. Honest Status Header (Worker + OpenCode) + New Session button
+    if not worker_ok then
+      ImGui.TextColored(ctx, 0xEF4444FF, "● Worker startet…")
+    elseif opencode_available == false then
+      ImGui.TextColored(ctx, 0xF59E0BFF, "● OpenCode fehlt")
     else
-      ImGui.TextColored(ctx, 0xEF4444FF, "● Worker wird gestartet…")
+      ImGui.TextColored(ctx, 0x22C55EFF, "● Bereit")
     end
     ImGui.SameLine(ctx)
-    ImGui.TextColored(ctx, 0x9AA7BDFF, string.format("| %s (%d Spur/en)", live.project_name, live.track_count))
+    ImGui.TextColored(ctx, 0x9AA7BDFF, string.format("| %s (%d)", live.project_name, live.track_count))
     ImGui.SameLine(ctx)
     if not is_busy and ImGui.SmallButton and ImGui.SmallButton(ctx, "Neu") then
       messages = { messages[1] }
+      active_session_id = nil
       scroll_to_bottom = true
     end
 
+    -- 2. Model Selector Dropdown (forwards --model to OpenCode Go)
+    local avail_w = ImGui.GetContentRegionAvail(ctx)
+    ImGui.BeginDisabled(ctx, is_busy)
+    if ImGui.SetNextItemWidth then
+      ImGui.SetNextItemWidth(ctx, math.max(120, avail_w - 38))
+    end
+    local preview = selected_model:gsub("^opencode%-go/", "")
+    if ImGui.BeginCombo(ctx, "##model_combo", "Modell: " .. preview) then
+      for mi = 1, #available_models do
+        local m_id = available_models[mi]
+        local is_sel = (m_id == selected_model)
+        local display = m_id:gsub("^opencode%-go/", "")
+        if ImGui.Selectable(ctx, display .. "##m" .. tostring(mi), is_sel) then
+          selected_model = m_id
+        end
+      end
+      ImGui.EndCombo(ctx)
+    end
+    ImGui.SameLine(ctx)
+    if ImGui.Button(ctx, models_loading and "…" or "R", 30, 0) then
+      refresh_models_async()
+    end
+    ImGui.EndDisabled(ctx)
+
     if #live.selected_track_names > 0 then
-      ImGui.TextColored(ctx, 0x93C5FDFF, "Ausgewählt: " .. table.concat(live.selected_track_names, ", "))
+      ImGui.TextColored(ctx, 0x93C5FDFF, "Aktiv: " .. table.concat(live.selected_track_names, ", "))
     end
     if live.time_selection.active then
       ImGui.TextColored(
@@ -415,15 +558,14 @@ local function loop()
     end
     ImGui.Separator(ctx)
 
-    -- 2. 4 Quick Preset Buttons (2x2 grid)
-    local avail_w = ImGui.GetContentRegionAvail(ctx)
+    -- 3. 4 Quick Preset Buttons (2x2 grid)
     local half_w = math.max(80, (avail_w - 8) * 0.5)
     ImGui.BeginDisabled(ctx, is_busy)
     for i = 1, #PRESETS do
       if i % 2 == 0 then
         ImGui.SameLine(ctx)
       end
-      if ImGui.Button(ctx, PRESETS[i].label, half_w, 34) then
+      if ImGui.Button(ctx, PRESETS[i].label, half_w, 32) then
         submit_prompt(PRESETS[i].prompt)
       end
     end
@@ -431,7 +573,7 @@ local function loop()
 
     ImGui.Separator(ctx)
 
-    -- 3. Scrollable Chat History (fills space above input + bottom buttons)
+    -- 4. Scrollable Chat + Live Thinking/Tool Feed
     local _, avail_h = ImGui.GetContentRegionAvail(ctx)
     local chat_h = math.max(120, avail_h - 155)
     local child_border_flag = (ImGui.ChildFlags_Borders and ImGui.ChildFlags_Borders())
@@ -450,6 +592,12 @@ local function loop()
           ImGui.PushTextWrapPos(ctx, 0)
           ImGui.Text(ctx, m.text)
           ImGui.PopTextWrapPos(ctx)
+          if m.trace and #m.trace > 0 and ImGui.TreeNode then
+            if ImGui.TreeNode(ctx, string.format("Details (%d Schritte)##tr%d", #m.trace, i)) then
+              render_trace_events(m.trace)
+              ImGui.TreePop(ctx)
+            end
+          end
         elseif m.role == "sys" then
           ImGui.PushTextWrapPos(ctx, 0)
           ImGui.TextColored(ctx, 0x93C5FDFF, m.text)
@@ -463,8 +611,17 @@ local function loop()
       end
 
       if is_busy then
-        local dots = string.rep(".", (math.floor(reaper.time_precise() * 3) % 3) + 1)
-        ImGui.TextColored(ctx, 0xFCD34DFF, "Höre rein und arbeite in REAPER" .. dots)
+        local elapsed = math.floor(reaper.time_precise() - busy_started_at)
+        local step_txt = (live_state and live_state.current_step) or "Arbeite in REAPER…"
+        ImGui.TextColored(ctx, 0xFCD34DFF, string.format("%s (%ds)", step_txt, elapsed))
+        if live_state and live_state.events and #live_state.events > 0 then
+          render_trace_events(live_state.events)
+        end
+        if live_state and live_state.partial_text and live_state.partial_text ~= "" then
+          ImGui.PushTextWrapPos(ctx, 0)
+          ImGui.TextColored(ctx, 0xE2E8F0FF, tostring(live_state.partial_text))
+          ImGui.PopTextWrapPos(ctx)
+        end
       end
 
       if scroll_to_bottom then
@@ -474,7 +631,7 @@ local function loop()
       ImGui.EndChild(ctx)
     end
 
-    -- 4. Multiline Prompt Input + Send Button
+    -- 5. Multiline Prompt Input + Send / Cancel Button
     ImGui.BeginDisabled(ctx, is_busy)
     local changed, new_text = ImGui.InputTextMultiline(
       ctx,
@@ -506,7 +663,7 @@ local function loop()
       ImGui.PopStyleColor(ctx, 2)
     end
 
-    -- 5. Big Safety Buttons: Übernehmen (Green, active only when [STAGE] tracks exist) & Rückgängig (Red)
+    -- 6. Big Safety Buttons: Übernehmen (Green) & Rückgängig (Red)
     local has_stage = (live.staged_count > 0)
     local commit_label = has_stage
       and string.format("Übernehmen (%d)", live.staged_count)
@@ -541,8 +698,11 @@ local function loop()
   end
 end
 
--- Startup: ensure background worker is running & register toolbar toggle state
+-- Startup
 ensure_worker_started()
+if not load_models_cache() then
+  refresh_models_async()
+end
 if section_id ~= nil and cmd_id ~= nil and cmd_id ~= 0 then
   reaper.SetToggleCommandState(section_id, cmd_id, 1)
   reaper.RefreshToolbar2(section_id, cmd_id)
