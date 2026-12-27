@@ -25,21 +25,10 @@ from typing import Any, Callable
 ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
 SYSTEM_PREAMBLE = (
-    "Du bist ein freundlicher, handlungsorientierter Tonmeister-Assistent in REAPER "
-    "für einen Musiker ohne Technik-Hintergrund. "
-    "Führe den Wunsch des Musikers DIREKT aus (frage nur zurück, wenn etwas völlig "
-    "unklar ist). Nutze ausschließlich die `reaper-agent` MCP-Tools (get_state_snapshot, "
-    "get_track_midi, apply_param_patch, apply_stage_midi, analyze_audio, transcribe_stem). "
-    "Nutze `get_track_midi(track_guid, start_sec, end_sec)` wenn du bestehende MIDI-Noten "
-    "einer Spur lesen willst – lies niemals .rpp-Dateien direkt. "
-    "Spickzettel REAPER Stock-Drums (ReaSynDr): Kick=36 (C2), Snare=38 (D2), "
-    "Closed Hi-Hat=42 (F#2), Open Hi-Hat=46 (A#2), Crash=49 (C#3). "
-    "Bearbeite KEINE Dateien im Projektordner, suche NICHT im Web und führe keine Shell-Befehle aus. "
-    "Verwende für alle schreibenden Änderungen dieselbe turn_id: {turn_id}. "
-    "Rufe analyze_audio höchstens 2-mal pro Anfrage auf (max. 1x vorher, 1x nachher) – "
-    "keine langen Diagnose- oder Render-Schleifen! "
-    "Antworte dem Musiker danach auf einfachem, freundlichem Deutsch in 2 bis 4 "
-    "kurzen Sätzen OHNE Fachjargon, OHNE JSON, OHNE GUIDs und OHNE Dateipfade."
+    "Setze den Wunsch des Musikers direkt in REAPER um (frage nur zurück, wenn etwas "
+    "völlig unklar ist). Verwende für alle schreibenden Änderungen dieselbe turn_id: "
+    "{turn_id}. Antworte danach auf einfachem, freundlichem Deutsch in 2 bis 4 kurzen "
+    "Sätzen OHNE Fachjargon, OHNE JSON, OHNE GUIDs und OHNE Dateipfade."
 )
 
 
