@@ -54,15 +54,42 @@ def _format_context_hint(reaper_status: dict[str, Any] | None) -> str:
     return "\n".join(lines)
 
 
+def _format_history(history: list[dict[str, Any]] | None, max_turns: int = 8) -> str:
+    if not history:
+        return ""
+    filtered = [
+        m
+        for m in history
+        if isinstance(m, dict)
+        and m.get("role") in ("user", "ai")
+        and str(m.get("text") or "").strip()
+    ]
+    if not filtered:
+        return ""
+    recent = filtered[-max_turns:]
+    lines = ["Bisheriger Gesprächsverlauf (für Rückfragen wie „Ja mach das“):"]
+    for m in recent:
+        who = "Musiker" if m["role"] == "user" else "Assistent"
+        txt = str(m["text"]).strip()
+        if len(txt) > 500:
+            txt = txt[:500] + "…"
+        lines.append(f"- {who}: {txt}")
+    return "\n".join(lines)
+
+
 def build_agent_prompt(
     user_message: str,
     *,
     turn_id: str,
     reaper_status: dict[str, Any] | None = None,
+    history: list[dict[str, Any]] | None = None,
 ) -> str:
     parts = [
         f"AUFTRAG DES MUSIKERS (direkt in REAPER umsetzen):\n{user_message.strip()}",
     ]
+    hist = _format_history(history)
+    if hist:
+        parts.append(hist)
     ctx = _format_context_hint(reaper_status)
     if ctx:
         parts.append(ctx)
@@ -129,6 +156,7 @@ class OpenCodeRunner:
         user_message: str,
         *,
         reaper_status: dict[str, Any] | None = None,
+        history: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         clean_msg = (user_message or "").strip()
         if not clean_msg:
@@ -164,6 +192,7 @@ class OpenCodeRunner:
             clean_msg,
             turn_id=turn_id,
             reaper_status=reaper_status,
+            history=history,
         )
         if resolved.lower().endswith((".cmd", ".bat")):
             # cmd.exe truncates CLI arguments at newlines; flatten if using a batch shim.

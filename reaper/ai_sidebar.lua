@@ -196,26 +196,46 @@ local messages = {
 
 local PRESETS = {
   {
-    label = "Spur als MIDI erkennen",
-    prompt = "Erkenne das ausgewählte Audio-Item als MIDI und lege es auf eine neue Entwurfsspur.",
+    label = "Mix-Check (Was fehlt?)",
+    prompt = "Analysiere das Projekt oder den markierten Bereich und erkläre mir kurz auf einfachem Deutsch, was gut klingt und was man verbessern könnte (erstmal nichts verändern).",
   },
   {
-    label = "Sound wärmer machen",
-    prompt = "Mach den Sound der ausgewählten Spur (oder des Hauptinstruments) wärmer und voller, ohne dass er dumpf wird.",
+    label = "Spur aufräumen & polieren",
+    prompt = "Räume die ausgewählte Spur (oder das Hauptinstrument) klanglich auf, verbessere Wärme/Klarheit und prüfe das Ergebnis mit analyze_audio.",
   },
   {
-    label = "Schärfe / Zischen mildern",
-    prompt = "Reduziere unangenehme Schärfe und Zischen im markierten Bereich (oder auf der ausgewählten Spur) und prüfe das Ergebnis.",
+    label = "Audio -> MIDI erkennen",
+    prompt = "Erkenne das ausgewählte Audio-Item als MIDI und lege es auf eine neue [STAGE]-Spur.",
   },
   {
-    label = "Mix & Lautstärke prüfen",
-    prompt = "Prüfe Lautstärke, Dynamik, Stereobreite und Übersteuerungen im Projekt und gib mir eine kurze, einfache Einschätzung.",
+    label = "Lautstärken balancieren",
+    prompt = "Prüfe die Lautstärken aller Spuren, gleiche die Balance grob an und achte darauf, dass nichts übersteuert.",
   },
 }
 
 local function add_message(role, text)
   messages[#messages + 1] = { role = role, text = tostring(text) }
   scroll_to_bottom = true
+end
+
+local function collect_recent_history()
+  local hist = {}
+  -- Skip the initial static welcome greeting at index 1
+  for i = 2, #messages do
+    local m = messages[i]
+    if m.role == "user" or m.role == "ai" then
+      hist[#hist + 1] = { role = m.role, text = m.text }
+    end
+  end
+  local max_keep = 8
+  if #hist > max_keep then
+    local trimmed = {}
+    for i = #hist - max_keep + 1, #hist do
+      trimmed[#trimmed + 1] = hist[i]
+    end
+    return trimmed
+  end
+  return hist
 end
 
 local function submit_prompt(text)
@@ -225,6 +245,7 @@ local function submit_prompt(text)
   end
 
   ensure_worker_started()
+  local history_before = collect_recent_history()
   add_message("user", clean)
   prompt_text = ""
 
@@ -236,6 +257,7 @@ local function submit_prompt(text)
   local ok_w = write_json_atomic(req_path, {
     prompt = clean,
     reaper_status = collect_live_context(),
+    history = history_before,
   })
   if not ok_w then
     add_message("err", "Konnte Anfrage-Datei nicht schreiben.")
@@ -339,11 +361,15 @@ local function loop()
   local worker_ok = is_worker_alive()
 
   push_theme()
+  -- Dock into REAPER's Docker by default on first use (negative IDs = REAPER docker slots)
+  if ImGui.SetNextWindowDockID then
+    ImGui.SetNextWindowDockID(ctx, -1, ImGui.Cond_FirstUseEver())
+  end
   ImGui.SetNextWindowSize(ctx, 360, 680, ImGui.Cond_FirstUseEver())
 
   local visible, open = ImGui.Begin(ctx, "KI-Assistent", true)
   if visible then
-    -- 1. Status Header (Ampel)
+    -- 1. Status Header (Ampel) + Neuer Chat
     if worker_ok then
       ImGui.TextColored(ctx, 0x22C55EFF, "● Bereit")
     else
@@ -351,6 +377,11 @@ local function loop()
     end
     ImGui.SameLine(ctx)
     ImGui.TextColored(ctx, 0x9AA7BDFF, string.format("| %s (%d Spur/en)", live.project_name, live.track_count))
+    ImGui.SameLine(ctx)
+    if not is_busy and ImGui.SmallButton and ImGui.SmallButton(ctx, "Neu") then
+      messages = { messages[1] }
+      scroll_to_bottom = true
+    end
 
     if #live.selected_track_names > 0 then
       ImGui.TextColored(ctx, 0x93C5FDFF, "Ausgewählt: " .. table.concat(live.selected_track_names, ", "))
@@ -443,17 +474,20 @@ local function loop()
     end
     ImGui.PopStyleColor(ctx, 2)
 
-    -- 5. Big Safety Buttons: Übernehmen (Green) & Rückgängig (Red)
-    local commit_label = (live.staged_count > 0)
+    -- 5. Big Safety Buttons: Übernehmen (Green, active only when [STAGE] tracks exist) & Rückgängig (Red)
+    local has_stage = (live.staged_count > 0)
+    local commit_label = has_stage
       and string.format("Übernehmen (%d)", live.staged_count)
       or "Übernehmen"
 
+    ImGui.BeginDisabled(ctx, not has_stage)
     ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0x15803DFF)
     ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0x16A34AFF)
     if ImGui.Button(ctx, commit_label, half_w, 38) then
       do_commit()
     end
     ImGui.PopStyleColor(ctx, 2)
+    ImGui.EndDisabled(ctx)
 
     ImGui.SameLine(ctx)
 

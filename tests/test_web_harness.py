@@ -58,6 +58,20 @@ class TestWebHarness(unittest.TestCase):
     def test_strip_ansi_cleans_terminal_codes(self) -> None:
         self.assertEqual(strip_ansi("\x1b[32mHallo\x1b[0m Welt"), "Hallo Welt")
 
+    def test_build_agent_prompt_includes_recent_history(self) -> None:
+        from app.agent_runner import build_agent_prompt
+
+        prompt = build_agent_prompt(
+            "Ja mach das",
+            turn_id="dad-1",
+            history=[
+                {"role": "user", "text": "Mach den Bell-Sound interessanter"},
+                {"role": "ai", "text": "Soll ich die Stereo-Breite aufdrehen?"},
+            ],
+        )
+        self.assertIn("Ja mach das", prompt)
+        self.assertIn("Stereo-Breite aufdrehen", prompt)
+
     def test_index_html_serves_german_ui(self) -> None:
         with urllib.request.urlopen(f"{self.base_url}/", timeout=3.0) as resp:
             html = resp.read().decode("utf-8")

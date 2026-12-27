@@ -61,9 +61,12 @@ def main() -> None:
     reaper_status = req.get("reaper_status")
     if not isinstance(reaper_status, dict):
         reaper_status = None
+    history = req.get("history")
+    if not isinstance(history, list):
+        history = None
 
     runner = OpenCodeRunner(ROOT_DIR)
-    result = runner.run(prompt, reaper_status=reaper_status)
+    result = runner.run(prompt, reaper_status=reaper_status, history=history)
     _write_json_atomic(res_path, result)
 
 

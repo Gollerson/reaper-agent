@@ -46,6 +46,7 @@ class HarnessState:
         self.service = ReaperBridgeService(self.ipc)
         self.runner = runner or OpenCodeRunner(self.root_dir)
         self._chat_lock = threading.Lock()
+        self._history: list[dict[str, str]] = []
 
     def get_status(self) -> dict[str, Any]:
         engine_info = self.runner.check_available()
@@ -179,7 +180,16 @@ class HarnessState:
                     "error_code": "WORKER_NOT_RUNNING",
                     "reply": "REAPER scheint gerade nicht offen zu sein. Bitte öffne zuerst REAPER.",
                 }
-            return self.runner.run(prompt, reaper_status=status)
+            res = self.runner.run(
+                prompt,
+                reaper_status=status,
+                history=list(self._history),
+            )
+            if res.get("ok"):
+                self._history.append({"role": "user", "text": prompt.strip()})
+                self._history.append({"role": "ai", "text": str(res.get("reply") or "")})
+                self._history = self._history[-12:]
+            return res
         finally:
             self._chat_lock.release()
 
