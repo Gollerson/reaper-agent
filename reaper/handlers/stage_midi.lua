@@ -136,6 +136,43 @@ function M.apply_stage_midi(job)
     end
   end
 
+local function resolve_note_timing(n, idx)
+  local raw_start = n.start_sec
+  if raw_start == nil then raw_start = n.start end
+  if raw_start == nil then raw_start = n.time_sec end
+  if raw_start == nil then raw_start = n.time end
+  local rel_start = tonumber(raw_start)
+  if rel_start == nil then
+    error(string.format(
+      "INVALID_PARAMS: notes[%d] is missing 'start_sec' (or 'start')",
+      idx - 1
+    ))
+  end
+  if rel_start < 0 then rel_start = 0.0 end
+
+  local raw_end = n.end_sec
+  if raw_end == nil then raw_end = n["end"] end
+  local rel_end = tonumber(raw_end)
+  if rel_end == nil then
+    local raw_dur = n.duration_sec
+    if raw_dur == nil then raw_dur = n.duration end
+    if raw_dur == nil then raw_dur = n.dur end
+    local dur = tonumber(raw_dur) or 0.1
+    if dur < 0.001 then dur = 0.001 end
+    rel_end = rel_start + dur
+  end
+  if rel_end < rel_start then rel_end = rel_start end
+  return rel_start, rel_end
+end
+
+local function resolve_event_time(ev)
+  local raw = ev.time_sec
+  if raw == nil then raw = ev.time end
+  if raw == nil then raw = ev.start_sec end
+  if raw == nil then raw = ev.start end
+  return math.max(0.0, tonumber(raw) or 0.0)
+end
+
   -- Compute item end time covering all events relative to start_sec
   local max_event_end = start_sec + 0.1
   if duration_sec and duration_sec > 0 then
@@ -144,7 +181,8 @@ function M.apply_stage_midi(job)
   for i = 1, #notes do
     local n = notes[i]
     if type(n) == "table" then
-      local ne = start_sec + math.max(0.0, tonumber(n.end_sec) or ((tonumber(n.start_sec) or 0.0) + 0.1))
+      local _, rel_end = resolve_note_timing(n, i)
+      local ne = start_sec + rel_end
       if ne > max_event_end then
         max_event_end = ne
       end
@@ -153,7 +191,7 @@ function M.apply_stage_midi(job)
   for i = 1, #ccs do
     local c = ccs[i]
     if type(c) == "table" then
-      local ct = start_sec + math.max(0.0, tonumber(c.time_sec) or 0.0)
+      local ct = start_sec + resolve_event_time(c)
       if ct > max_event_end then
         max_event_end = ct
       end
@@ -162,7 +200,7 @@ function M.apply_stage_midi(job)
   for i = 1, #pitch_bends do
     local pb = pitch_bends[i]
     if type(pb) == "table" then
-      local pt = start_sec + math.max(0.0, tonumber(pb.time_sec) or 0.0)
+      local pt = start_sec + resolve_event_time(pb)
       if pt > max_event_end then
         max_event_end = pt
       end
@@ -200,8 +238,7 @@ function M.apply_stage_midi(job)
   for i = 1, #notes do
     local n = notes[i]
     if type(n) == "table" then
-      local rel_start = math.max(0.0, tonumber(n.start_sec) or 0.0)
-      local rel_end = math.max(rel_start, tonumber(n.end_sec) or (rel_start + 0.1))
+      local rel_start, rel_end = resolve_note_timing(n, i)
       local pitch = clamp_int(n.pitch, 0, 127, 60)
       local vel = clamp_int(n.velocity, 1, 127, 100)
       local ch = clamp_int(n.channel, 0, 15, 0)
@@ -221,7 +258,7 @@ function M.apply_stage_midi(job)
   for i = 1, #ccs do
     local c = ccs[i]
     if type(c) == "table" then
-      local rel_t = math.max(0.0, tonumber(c.time_sec) or 0.0)
+      local rel_t = resolve_event_time(c)
       local cc_num = clamp_int(c.cc, 0, 127, 1)
       local cc_val = clamp_int(c.value, 0, 127, 0)
       local ch = clamp_int(c.channel, 0, 15, 0)
@@ -234,7 +271,7 @@ function M.apply_stage_midi(job)
   for i = 1, #pitch_bends do
     local pb = pitch_bends[i]
     if type(pb) == "table" then
-      local rel_t = math.max(0.0, tonumber(pb.time_sec) or 0.0)
+      local rel_t = resolve_event_time(pb)
       local val = clamp_int(pb.value, 0, 16383, 8192)
       local ch = clamp_int(pb.channel, 0, 15, 0)
       local lsb = val & 0x7F

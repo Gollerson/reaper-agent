@@ -598,6 +598,9 @@ local function loop()
               ImGui.TreePop(ctx)
             end
           end
+          if ImGui.SetClipboardText and ImGui.SmallButton and ImGui.SmallButton(ctx, "Kopieren##cp" .. tostring(i)) then
+            ImGui.SetClipboardText(ctx, tostring(m.text or ""))
+          end
         elseif m.role == "sys" then
           ImGui.PushTextWrapPos(ctx, 0)
           ImGui.TextColored(ctx, 0x93C5FDFF, m.text)

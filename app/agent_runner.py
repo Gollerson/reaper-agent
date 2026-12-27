@@ -199,7 +199,7 @@ class OpenCodeRunner:
         root_dir: Path | str,
         *,
         executable: str | None = None,
-        timeout_sec: float = 180.0,
+        timeout_sec: float = 420.0,
     ) -> None:
         self.root_dir = Path(root_dir)
         self.executable = (

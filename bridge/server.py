@@ -190,9 +190,13 @@ def apply_stage_midi(
 
     Accepts a Standard MIDI File path (`midi_path`, Format 0/1) and/or direct
     event lists (`notes`, `ccs`, `pitch_bends`), where event timestamps are
-    relative to `start_sec`. Writes events directly via MIDI_SetAllEvts aligned
-    to REAPER's tempo map.
+    relative to `start_sec`. Event object schemas:
+    - notes: {"pitch": 60, "start_sec": 0.0, "end_sec": 0.5, "velocity": 90, "channel": 0}
+      (also accepts `duration_sec` or `start`/`duration` instead of `end_sec`)
+    - ccs: {"time_sec": 0.0, "cc": 64, "value": 127, "channel": 0}
+    - pitch_bends: {"time_sec": 0.0, "value": 8192, "channel": 0}
 
+    Writes events directly via MIDI_SetAllEvts aligned to REAPER's tempo map.
     When `route_to_track_guid` is provided, automatically creates a MIDI-only
     Send (I_SRCCHAN=-1, I_MIDIFLAGS=0) to the target instrument track (e.g.
     Kontakt 8 or Addictive Drums 2) so staged MIDI is audible immediately.
