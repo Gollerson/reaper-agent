@@ -81,10 +81,22 @@ class OpenCodeRunner:
         self.executable = executable or os.environ.get("REAPER_AGENT_OPENCODE_BIN") or "opencode"
         self.timeout_sec = float(timeout_sec)
 
+    def _resolve_executable(self) -> str | None:
+        # On Windows, npm installs an extensionless POSIX shell script `opencode`
+        # alongside `opencode.cmd`. Prefer `.exe`/`.cmd` so subprocess.run never
+        # hits WinError 193 on the POSIX shim.
+        if os.name == "nt" and self.executable.lower() == "opencode":
+            for cand in ("opencode.exe", "opencode.cmd", "opencode"):
+                found = shutil.which(cand)
+                if found:
+                    return found
+            return None
+        return shutil.which(self.executable)
+
     def check_available(self) -> dict[str, Any]:
         if os.environ.get("REAPER_AGENT_RUNNER_MODE") == "mock":
             return {"available": True, "engine": "mock", "path": "mock"}
-        resolved = shutil.which(self.executable)
+        resolved = self._resolve_executable()
         return {
             "available": resolved is not None,
             "engine": "opencode",
@@ -121,7 +133,7 @@ class OpenCodeRunner:
                 "reply": f"Verstanden! Ich habe deinen Wunsch umgesetzt: „{clean_msg}“. Hör gern mal rein!",
             }
 
-        resolved = shutil.which(self.executable)
+        resolved = self._resolve_executable()
         if not resolved:
             return {
                 "ok": False,
