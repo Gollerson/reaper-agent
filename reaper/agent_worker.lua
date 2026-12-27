@@ -462,6 +462,8 @@ end
 -- ---------------------------------------------------------------------------
 
 local function list_inbox_jobs()
+  -- Clear REAPER's internal directory cache (-1) so deleted files aren't re-listed
+  reaper.EnumerateFiles(INBOX_DIR, -1)
   local files = {}
   local idx = 0
   while true do

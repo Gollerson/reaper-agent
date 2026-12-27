@@ -25,7 +25,8 @@ SYSTEM_PREAMBLE = (
     "apply_param_patch, apply_stage_midi, analyze_audio, transcribe_stem). "
     "Bearbeite KEINE Dateien im Projektordner und führe keine Shell-Befehle aus. "
     "Verwende für alle schreibenden Änderungen dieselbe turn_id: {turn_id}. "
-    "Prüfe klangliche Änderungen kurz mit analyze_audio. "
+    "Rufe analyze_audio höchstens 2-mal pro Anfrage auf (max. 1x vorher, 1x nachher) – "
+    "keine langen Diagnose- oder Render-Schleifen! "
     "Antworte dem Musiker danach auf einfachem, freundlichem Deutsch in 2 bis 4 "
     "kurzen Sätzen OHNE Fachjargon, OHNE JSON, OHNE GUIDs und OHNE Dateipfade."
 )
@@ -157,6 +158,7 @@ class OpenCodeRunner:
         *,
         reaper_status: dict[str, Any] | None = None,
         history: list[dict[str, Any]] | None = None,
+        cancel_flag_path: Path | None = None,
     ) -> dict[str, Any]:
         clean_msg = (user_message or "").strip()
         if not clean_msg:
@@ -200,19 +202,82 @@ class OpenCodeRunner:
 
         # Hide console window on Windows when launched from pythonw.exe
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        import threading
+        import time
+
         try:
-            proc = subprocess.run(
+            proc = subprocess.Popen(
                 [resolved, "run", full_prompt],
                 cwd=str(self.root_dir),
-                capture_output=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=self.timeout_sec,
                 creationflags=creationflags,
-                check=False,
             )
-        except subprocess.TimeoutExpired:
+        except OSError as exc:
+            return {
+                "ok": False,
+                "error_code": "AGENT_LAUNCH_ERROR",
+                "turn_id": turn_id,
+                "reply": f"Konnte OpenCode nicht starten: {exc}",
+            }
+
+        out_buf: list[str] = []
+        err_buf: list[str] = []
+
+        def _drain(stream: Any, target: list[str]) -> None:
+            try:
+                target.append(stream.read())
+            finally:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+
+        t_out = threading.Thread(target=_drain, args=(proc.stdout, out_buf), daemon=True)
+        t_err = threading.Thread(target=_drain, args=(proc.stderr, err_buf), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        def _kill_tree(pid: int) -> None:
+            if os.name == "nt":
+                subprocess.run(
+                    ["taskkill", "/T", "/F", "/PID", str(pid)],
+                    capture_output=True,
+                    creationflags=creationflags,
+                    check=False,
+                )
+            else:
+                proc.kill()
+
+        deadline = time.monotonic() + self.timeout_sec
+        cancelled = False
+        timed_out = False
+        while proc.poll() is None:
+            if cancel_flag_path is not None and cancel_flag_path.exists():
+                cancelled = True
+                _kill_tree(proc.pid)
+                break
+            if time.monotonic() > deadline:
+                timed_out = True
+                _kill_tree(proc.pid)
+                break
+            time.sleep(0.15)
+
+        t_out.join(timeout=3.0)
+        t_err.join(timeout=3.0)
+
+        if cancelled:
+            return {
+                "ok": False,
+                "error_code": "CANCELLED",
+                "turn_id": turn_id,
+                "reply": "Anfrage wurde abgebrochen.",
+            }
+
+        if timed_out:
             return {
                 "ok": False,
                 "error_code": "AGENT_TIMEOUT",
@@ -222,16 +287,9 @@ class OpenCodeRunner:
                     "kürzeren markierten Zeitbereich in REAPER."
                 ),
             }
-        except OSError as exc:
-            return {
-                "ok": False,
-                "error_code": "AGENT_LAUNCH_ERROR",
-                "turn_id": turn_id,
-                "reply": f"Konnte OpenCode nicht starten: {exc}",
-            }
 
-        stdout_clean = strip_ansi(proc.stdout or "").strip()
-        stderr_clean = strip_ansi(proc.stderr or "").strip()
+        stdout_clean = strip_ansi("".join(out_buf)).strip()
+        stderr_clean = strip_ansi("".join(err_buf)).strip()
 
         if proc.returncode != 0:
             detail = stderr_clean or stdout_clean or f"Exit-Code {proc.returncode}"

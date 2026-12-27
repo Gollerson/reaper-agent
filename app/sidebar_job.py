@@ -36,10 +36,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Execute one REAPER sidebar AI request.")
     parser.add_argument("--req", required=True, help="Input request JSON file path.")
     parser.add_argument("--res", required=True, help="Output response JSON file path.")
+    parser.add_argument("--cancel", default=None, help="Optional cancel flag file path.")
     args = parser.parse_args()
 
     req_path = Path(args.req)
     res_path = Path(args.res)
+    cancel_path = Path(args.cancel) if args.cancel else None
 
     try:
         raw = req_path.read_text(encoding="utf-8")
@@ -66,8 +68,15 @@ def main() -> None:
         history = None
 
     runner = OpenCodeRunner(ROOT_DIR)
-    result = runner.run(prompt, reaper_status=reaper_status, history=history)
+    result = runner.run(
+        prompt,
+        reaper_status=reaper_status,
+        history=history,
+        cancel_flag_path=cancel_path,
+    )
     _write_json_atomic(res_path, result)
+    if cancel_path is not None:
+        cancel_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

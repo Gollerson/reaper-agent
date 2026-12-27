@@ -183,6 +183,7 @@ local prompt_text = ""
 local is_busy = false
 local active_req_path = nil
 local active_res_path = nil
+local active_cancel_path = nil
 local busy_started_at = 0
 local scroll_to_bottom = false
 local job_counter = 0
@@ -253,6 +254,7 @@ local function submit_prompt(text)
   local job_key = string.format("%d_%d", os.time(), job_counter)
   local req_path = IPC_DIR .. "/sidebar_req_" .. job_key .. ".json"
   local res_path = IPC_DIR .. "/sidebar_res_" .. job_key .. ".json"
+  local cancel_path = IPC_DIR .. "/sidebar_cancel_" .. job_key .. ".flag"
 
   local ok_w = write_json_atomic(req_path, {
     prompt = clean,
@@ -264,13 +266,28 @@ local function submit_prompt(text)
     return
   end
 
-  local cmd = string.format('"%s" "%s" --req "%s" --res "%s"', PYTHONW, SIDEBAR_JOB_PY, req_path, res_path)
+  local cmd = string.format(
+    '"%s" "%s" --req "%s" --res "%s" --cancel "%s"',
+    PYTHONW, SIDEBAR_JOB_PY, req_path, res_path, cancel_path
+  )
   reaper.ExecProcess(cmd, -1)
 
   is_busy = true
   active_req_path = req_path
   active_res_path = res_path
+  active_cancel_path = cancel_path
   busy_started_at = reaper.time_precise()
+end
+
+local function cancel_active_job()
+  if not is_busy or not active_cancel_path then
+    return
+  end
+  local f = io.open(active_cancel_path, "wb")
+  if f then
+    f:write("cancel")
+    f:close()
+  end
 end
 
 local function poll_pending_job()
@@ -294,18 +311,21 @@ local function poll_pending_job()
       is_busy = false
       active_req_path = nil
       active_res_path = nil
+      active_cancel_path = nil
       return
     end
   end
 
   -- Guard against stalled subprocess (210s)
   if (reaper.time_precise() - busy_started_at) > 210.0 then
+    cancel_active_job()
     if active_req_path then
       os.remove(active_req_path)
     end
     is_busy = false
     active_req_path = nil
     active_res_path = nil
+    active_cancel_path = nil
     add_message("err", "Zeitüberschreitung – bitte versuche es mit einem kürzeren Zeitbereich erneut.")
   end
 end
@@ -467,12 +487,24 @@ local function loop()
       prompt_text = new_text
     end
 
-    ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0x2563EBFF)
-    ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0x1D4ED8FF)
-    if ImGui.Button(ctx, is_busy and "Arbeite…" or "Ausführen", -1, 34) then
-      submit_prompt(prompt_text)
+    if is_busy then
+      ImGui.EndDisabled(ctx)
+      ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0xB91C1CFF)
+      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0xDC2626FF)
+      if ImGui.Button(ctx, "■ Abbrechen", -1, 34) then
+        cancel_active_job()
+        add_message("sys", "Breche laufende Anfrage ab…")
+      end
+      ImGui.PopStyleColor(ctx, 2)
+      ImGui.BeginDisabled(ctx, true)
+    else
+      ImGui.PushStyleColor(ctx, ImGui.Col_Button(), 0x2563EBFF)
+      ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered(), 0x1D4ED8FF)
+      if ImGui.Button(ctx, "Ausführen", -1, 34) then
+        submit_prompt(prompt_text)
+      end
+      ImGui.PopStyleColor(ctx, 2)
     end
-    ImGui.PopStyleColor(ctx, 2)
 
     -- 5. Big Safety Buttons: Übernehmen (Green, active only when [STAGE] tracks exist) & Rückgängig (Red)
     local has_stage = (live.staged_count > 0)
@@ -514,10 +546,13 @@ ensure_worker_started()
 if section_id ~= nil and cmd_id ~= nil and cmd_id ~= 0 then
   reaper.SetToggleCommandState(section_id, cmd_id, 1)
   reaper.RefreshToolbar2(section_id, cmd_id)
-  reaper.atexit(function()
+end
+reaper.atexit(function()
+  cancel_active_job()
+  if section_id ~= nil and cmd_id ~= nil and cmd_id ~= 0 then
     reaper.SetToggleCommandState(section_id, cmd_id, 0)
     reaper.RefreshToolbar2(section_id, cmd_id)
-  end)
-end
+  end
+end)
 
 reaper.defer(loop)
