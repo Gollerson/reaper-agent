@@ -18,9 +18,10 @@ from typing import Any
 ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
 SYSTEM_PREAMBLE = (
-    "Du bist ein freundlicher, geduldiger Tonmeister-Assistent in REAPER für einen "
-    "Musiker ohne Technik-Hintergrund. "
-    "Nutze ausschließlich die `reaper-agent` MCP-Tools (get_state_snapshot, "
+    "Du bist ein freundlicher, handlungsorientierter Tonmeister-Assistent in REAPER "
+    "für einen Musiker ohne Technik-Hintergrund. "
+    "Führe den Wunsch des Musikers DIREKT aus (frage nur zurück, wenn etwas völlig "
+    "unklar ist). Nutze ausschließlich die `reaper-agent` MCP-Tools (get_state_snapshot, "
     "apply_param_patch, apply_stage_midi, analyze_audio, transcribe_stem). "
     "Bearbeite KEINE Dateien im Projektordner und führe keine Shell-Befehle aus. "
     "Verwende für alle schreibenden Änderungen dieselbe turn_id: {turn_id}. "
@@ -59,11 +60,13 @@ def build_agent_prompt(
     turn_id: str,
     reaper_status: dict[str, Any] | None = None,
 ) -> str:
-    parts = [SYSTEM_PREAMBLE.format(turn_id=turn_id)]
+    parts = [
+        f"AUFTRAG DES MUSIKERS (direkt in REAPER umsetzen):\n{user_message.strip()}",
+    ]
     ctx = _format_context_hint(reaper_status)
     if ctx:
         parts.append(ctx)
-    parts.append(f"Wunsch des Musikers:\n{user_message.strip()}")
+    parts.append(SYSTEM_PREAMBLE.format(turn_id=turn_id))
     return "\n\n".join(parts)
 
 
@@ -82,15 +85,27 @@ class OpenCodeRunner:
         self.timeout_sec = float(timeout_sec)
 
     def _resolve_executable(self) -> str | None:
-        # On Windows, npm installs an extensionless POSIX shell script `opencode`
-        # alongside `opencode.cmd`. Prefer `.exe`/`.cmd` so subprocess.run never
-        # hits WinError 193 on the POSIX shim.
+        # On Windows, npm installs a `.cmd` wrapper that delegates to the native
+        # `opencode.exe`. Invoking `.cmd` directly truncates multiline arguments
+        # at the first newline inside cmd.exe, so resolve the native `.exe` first!
         if os.name == "nt" and self.executable.lower() == "opencode":
-            for cand in ("opencode.exe", "opencode.cmd", "opencode"):
-                found = shutil.which(cand)
-                if found:
-                    return found
-            return None
+            direct_exe = shutil.which("opencode.exe")
+            if direct_exe:
+                return direct_exe
+            cmd_shim = shutil.which("opencode.cmd")
+            if cmd_shim:
+                native_exe = (
+                    Path(cmd_shim).parent
+                    / "node_modules"
+                    / "@opencode"
+                    / "cli"
+                    / "bin"
+                    / "opencode.exe"
+                )
+                if native_exe.is_file():
+                    return str(native_exe)
+                return cmd_shim
+            return shutil.which("opencode")
         return shutil.which(self.executable)
 
     def check_available(self) -> dict[str, Any]:
@@ -150,6 +165,9 @@ class OpenCodeRunner:
             turn_id=turn_id,
             reaper_status=reaper_status,
         )
+        if resolved.lower().endswith((".cmd", ".bat")):
+            # cmd.exe truncates CLI arguments at newlines; flatten if using a batch shim.
+            full_prompt = re.sub(r"[\r\n]+", " | ", full_prompt)
 
         # Hide console window on Windows when launched from pythonw.exe
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
