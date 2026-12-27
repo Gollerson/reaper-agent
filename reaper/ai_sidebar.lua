@@ -34,7 +34,18 @@ package.path = reaper.ImGui_GetBuiltinPath() .. "/?.lua;"
   .. reaper_dir .. "/?.lua;"
   .. package.path
 
-local ImGui = require("imgui")("0.9")
+local ok_shim, shim_fn = pcall(require, "imgui")
+local ImGui
+if ok_shim and type(shim_fn) == "function" then
+  ImGui = shim_fn("0.9")
+else
+  -- Direct fallback to native reaper.ImGui_* C++ API (works immediately with just reaper_imgui-x64.dll)
+  ImGui = setmetatable({}, {
+    __index = function(_, k)
+      return reaper["ImGui_" .. k]
+    end,
+  })
+end
 local json = require("json")
 local session_handler = require("handlers.session")
 
