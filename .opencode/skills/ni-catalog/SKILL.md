@@ -36,7 +36,7 @@ Always prefer **`[INSTALLED]`** instruments first so the musician hears results 
 - **Lush / Dreamy / Pop / R&B / Soul:** `Bouquet` `[INSTALLED]`, `Analog Dreams` (classic 70s/80s analog synths), `Glaze` (glossy vocal chops & pads), `Duets` (vocal + synth hybrid), `Soul Sessions` (warm vintage soul), `Ignition Keys` (modern pop/EDM keys), `Sway` (chill/smooth modern), `Utopia` (trance/euphoric/cinematic), `Feel It` (deep house/electronic), `Stacks` (vintage hip-hop/sampled), `Modular Icons` (classic modular synth leads/arps), `Play Series Selection`.
 
 ### Synthesizers & Experimental / Cinematic Sound Design
-- **Massive X** (+ Factory Library & **11 Expansions:** `Bounce`, `Bump` `[INSTALLED]`, `Drive`, `Haze`, `Mechanix`, `Moebius`, `Our House`, `Pulse`, `Quest`, `Rush`, `Scene`): Flagship modern wavetable synth for cyber leads, dark basses, evolving pads & filter sweeps.
+- **Massive X** (+ Factory Library): Flagship modern wavetable synth for cyber leads, dark basses, evolving pads & filter sweeps.
 - **Absynth 5** *(legacy gem!)*: Legendary dark, eerie, evolving ambient/sci-fi/cyber soundscapes & morphing pads.
 - **Massive**: Classic aggressive wavetable synth.
 - **FM8**: Crystalline, metallic, bell-like DX7/cyber keys, plucks & sharp FM basses.
@@ -47,10 +47,30 @@ Always prefer **`[INSTALLED]`** instruments first so the musician hears results 
 - **Retro Machines MK2**: Sampled vintage analog classics (Prophet, Juno, JP-8, Minimoog).
 - **Reaktor 6** (+ `Reaktor Factory Library`, `Reaktor Factory Selection R2`, `Reaktor Blocks`, `Reaktor Blocks Wired`, `Blocks Primes`, `Form` [sample morphing], `Kontour` [expressive phase-mod], `Rounds` [sequenced poly/mono], `Reaktor Prism` / `Mikro Prism` [glassy modal bells/mallets], `Reaktor Spark R2`, `The Finger R2` [live MIDI-triggered FX]).
 
-### Drums, Percussion & Rhythm
+### Massive X Expansions (11 Packs — 150 Presets Each, Require `Massive X`)
+- **`Scene`**: Cinematic, evolving sound design, ambient soundscapes, SFX & film/media scoring *(top pick for Dune / Sci-Fi!)*.
+- **`Mechanix`**: EBM & industrial — growling leads, metallic textures, juddering basslines, high-intensity late-night club/cyber.
+- **`Drive`**: Synthwave, outrun & 80s cyberpunk retro-futurism — analog-warm choruses, driving synth leads, pulsing retro basses.
+- **`Haze`**: Atmospheric, moody, hazy electronic & hip-hop — blurred dusty spaces, lo-fi warmth, deep cinematic pads.
+- **`Moebius`**: Experimental electronica & IDM — complex self-evolving melodic loops, polyrhythms & organic Performer sequences.
+- **`Pulse`**: Dedicated low-end bass pack — 150 basses from warm analog emulations to deep modern sub-basses & electronic booms.
+- **`Bump`** `[INSTALLED]`: Heavy low-end EDM & festival bass — rave rumbles, hard-hitting sub-basses, sound-system weight.
+- **`Bounce`**: Rhythmic, bouncy, percussive electronic — upbeat house/club plucks, groovy basslines & energetic sequences.
+- **`Our House`**: Pure classic & modern House — soulful organs, acid basslines, club stabs & rhythmic sequences.
+- **`Quest`**: Hip-hop, trap & contemporary urban — production-ready keys, synths, flutes & modern bass textures.
+- **`Rush`**: High-energy melodic EDM, trance & club — driving leads, soaring pads, euphoric synth lines & punchy basses.
+
+### Drums, Percussion & Genre Expansions
 - **Acoustic Kits:** `Studio Drummer` (modern pop/rock/indie), `Abbey Road 60s Drummer` (warm vintage 60s).
 - **Electronic / Hybrid / Hip-Hop:** `Butch Vig Drums` `[INSTALLED]`, `Battery 4` (+ Factory Library), `Drum Lab` (acoustic+electronic layering), `Polyplex` (layered glitch/cyber percussion), `40s Very Own - Drums`, `Karriem Riggins Drums`, `Empire Breaks`, `Rudiments`, `TRK-01` (`TRK-01 Kick`, `TRK-01 Bass`).
-- **Genre Expansions:** `80s New Wave` `[INSTALLED]`, `Chromatic Fire`, `Indigo Dust`, `Nocturnal State` (dark techno/cyber), `Spectrum Quake`, `Stadium Flex`, `Maschine 2` (+ Factory Selection).
+- **Genre Expansions (Maschine / Battery / Massive / Leap):**
+  - **`80s New Wave`** `[INSTALLED]` *(Kontakt 8 Leap)*: 80s synth-pop, New Wave & retro-futuristic loops, analog basses, chorused pads & classic drum machines.
+  - **`Indigo Dust`** *(Maschine/Battery/Massive)*: Melodic Techno & desert-festival underground — deep subs, moody chords, swirling arps & emotive pads.
+  - **`Nocturnal State`** *(Maschine/Battery/Massive)*: Dark underground Techno — visceral analog basses, jagged leads, atmospheric pads & hypnotic arps.
+  - **`Spectrum Quake`** *(Massive/Maschine)*: Heavy bass music — Dubstep, Drum & Bass, Trap, Grime; deep distorted sub-basses & punchy synths.
+  - **`Stadium Flex`** *(Massive/Maschine)*: Mainstage EDM, Trap, Pop & festival anthems — commercial energy, soaring chords, bright leads & euphoric drops.
+  - **`Chromatic Fire`** *(Maschine)*: Eclectic multi-genre anniversary pack spanning Industrial Techno to East Coast Hip-Hop.
+  - **`Maschine 2`** (+ Factory Selection): Full groove/kit library.
 
 ### Guitars, Basses, Strings, Horns & World
 - **Guitars (Pattern-Hold + Melody modes!):** `Session Guitarist - Electric Sunburst` (Les Paul rock/pop), `Session Guitarist - Electric Mint` (clean/funk/indie Strat), `Session Guitarist - Strummed Acoustic` (acoustic strumming). *(Playstyle: Pattern patches trigger rhythmic strums/riffs by holding chords + keyswitches for pattern/ending; Melody patches use normal notes + slight overlap for slides!)*
