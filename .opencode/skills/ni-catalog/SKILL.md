@@ -1,72 +1,75 @@
 ---
 name: ni-catalog
-description: Mood- and genre-indexed catalog of the user's Native Instruments Komplete 15 Standard license (installed vs. available via Native Access) plus playstyle notes (pattern-hold, legato overlap, macros, CCs). Load whenever recommending instruments for a mood/genre or deciding how to play a Kontakt 8 / NI instrument.
+description: Complete, exact mood- and genre-indexed catalog of the user's Native Instruments license (Komplete 15 Standard + Komplete 12 legacy + Maschine Mikro MK3 + individual libraries), marking [INSTALLED] vs [LICENSE] and playstyle rules. Load whenever recommending instruments/FX by mood or deciding how to play a Kontakt/NI instrument.
 ---
 
-# Native Instruments Komplete 15 Standard — Mood & Playstyle Catalog
+# Complete User Native Instruments Catalog (Exact License)
 
-Always prefer **`[INSTALLED]`** instruments first so the musician can hear results immediately. When a mood clearly calls for a **`[LICENSE]`** instrument not yet downloaded, recommend 1–3 top picks by name so the musician can install them with one click in Native Access.
-
----
-
-## 1. Currently Installed on This PC (`[INSTALLED]` — Ready Immediately)
-- **Kontakt 8** (sampler host + *Leap* loop engine + *Tools* Chords/Phrases)
-- **Cloud Supply** *(Play Series — Kontakt 8)*: Atmospheric, melancholic, dark/hazy trap, cyber & ambient pads, keys, plucks, bells, leads. *(Playstyle: normal polyphonic MIDI; automate macro knobs for filter/space swells.)*
-- **Bouquet** *(Play Series — Kontakt 8)*: Warm, dreamy, lush pop/indie/melancholic synths & keys. *(Playstyle: polyphonic MIDI; great with slow volume/filter automation.)*
-- **Butch Vig Drums** *(Play Series Drums — Kontakt 8)*: Punchy, gritty, processed rock/electronic/cyber drums. *(Playstyle: `C1–D#2` one-shot kit hits, `C3+` built-in patterns/grooves.)*
-- **80s New Wave** *(Leap Expansion — Kontakt 8)*: Retro synthwave/80s loops & one-shots. *(Playstyle: hold single keys in loop zone to trigger synced loops.)*
-- **Bump** *(Leap / Play Series — Kontakt 8)*: Modern rhythmic grooves & beats.
-- **Guitar Rig 7 Pro** *(FX — loadable directly via `fx_add`)*: Amps, cabinets, tape/lo-fi, shimmer delays, creative filters & multi-FX racks.
-- **Bite** *(FX — loadable directly via `fx_add`)*: Bitcrusher / sample-rate reducer / gritty lo-fi cyber texture.
+Always prefer **`[INSTALLED]`** instruments first so the musician hears results immediately. When a mood calls for a **`[LICENSE]`** item not yet downloaded, recommend 1–3 exact picks from this list (never invent NI products not listed here!) so the musician can install them via Native Access.
 
 ---
 
-## 2. Komplete 15 Standard Highlights by Mood (`[LICENSE]` — Available in Native Access)
-
-### Melancholic, Cinematic, Dark, Cyber & Atmospheric
-- **Conflux** *(Kontakt 8 hybrid wavetable + organic samples)*: Evolving cinematic textures, sci-fi/cyber swells, expressive pitch/timbre modulation (`CC1` mod wheel!).
-- **Noire** *(Felt & Pure Grand Piano)*: Intimate, emotional, melancholic felt piano + *Particles Engine* for cinematic shimmer. *(Playstyle: wide velocity dynamics `pp 35–mf 85`, expressive `CC64` sustain pedal.)*
-- **The Giant** / **The Maverick** / **The Grandeur** / **The Gentleman**: Cinematic huge piano (*The Giant*), vintage character (*Maverick*), bright concert grand (*Grandeur*), warm upright (*Gentleman*).
-- **Glaze 2** & **Duets**: Glossy/dreamy vocal chops, pads, and pop/R&B/electronic keys.
-- **Bazzazian Tapes** & **Homage**: Dusty, moody, analog-tape hip-hop/lo-fi/cinematic textures.
-- **Playbox**: Instant chord/texture generator for dark, ambient, and experimental pads.
-
-### Electronic, Cyber, Synthwave & Bass
-- **Massive X** & **Massive**: Flagship wavetable synths for huge cyber leads, dark Reese basses, arps, and automated filter sweeps.
-- **Monark**: Classic Moog-style analog monosynth for deep, fat sub-basses and expressive portamento leads. *(Playstyle: monophonic — overlap consecutive notes by `15–30 ms` to trigger smooth legato/glide!)*
-- **FM8**: Bell-like, crystalline, metallic cyber/DX7 keys, plucks, and dark FM basses.
-- **TRK-01**: Dedicated kick + bass electronic groove engine.
-- **Super 8** / **Reaktor Prism** / **Form** / **Blocks Primes**: Vintage polysynth warmth (*Super 8*), glassy modal bells (*Prism*), sample-morphing (*Form*).
-
-### Electric Pianos, Keys & Organs
-- **Electric Keys – Tines Duo** & **Electric Keys – Phoenix**: Authentic Rhodes & Wurlitzer vintage electric pianos for neo-soul, lo-fi, jazz, and chill grooves.
-- **Scarbee Vintage Keys** / **Vintage Organs**: Classic Clavinet, Pianet, and Hammond B3 organs.
-
-### Drums & Percussion
-- **Session Percussionist**: Realistic multi-player acoustic percussion. *(Playstyle: **Pattern mode** = hold a single key to play a full synced percussion loop; **Single-hit mode** = play individual hits manually.)*
-- **Studio Drummer** & **Abbey Road 60s Drummer**: Realistic acoustic drum kits.
-- **Battery 4**: Electronic/hybrid drum sampler (paired with 50+ Komplete 15 Expansions).
-- **Karriem Riggins Drums** / **Empire Breaks** / **40's Very Own Drums**: Organic hip-hop/neo-soul/boom-bap kits.
-
-### Guitars, Basses & Acoustic / World
-- **Session Guitarist** (*Electric Sunburst*, *Strummed Acoustic*, *Picked Acoustic*): *(Playstyle: **Pattern-hold** — hold chord voicings or single trigger keys while keyswitches select strumming/picking patterns and endings; Melody patches play single notes with legato overlap for slides!)*
-- **Session Bassist** (*Prime Bass*, *Upright Bass* / *Scarbee Rickenbacker Bass*, *Scarbee MM-Bass*): Realistic electric & upright bass. *(Playstyle: overlap notes slightly for hammer-ons/slides; use keyswitches for mutes/slaps.)*
-- **Session Strings 2** & **Session Horns**: Pop/soul/cinematic string & brass sections (use `CC1`/`CC11` for swells; keyswitches for sustain/staccato/falls).
-- **Cuba / Middle East / West Africa / India** *(select Discovery Series)*: Authentic world percussion & melodic phrasing.
-
-### Mixing, Mastering & Creative FX (`[LICENSE]` — Loadable via `fx_add` once installed)
-- **iZotope Ozone 11 Standard**: Full mastering suite (EQ, Imager, Maximizer, Stabilizer).
-- **iZotope Trash** & **VocalSynth 2**: Creative distortion/saturation and vocoder/cyber vocal FX.
-- **Raum**: Lush algorithmic reverb (huge for melancholic/cyber space).
-- **Replika XT**: Multi-mode rhythmic delay (tape, diffusion, ducking).
-- **Supercharger GT** & **Transient Master**: Punchy tube compression & transient shaping.
-- **Solid Mix Series** (*Solid Bus Comp*, *Solid EQ*, *Solid Dynamics*) & **Mod Pack** (*Choral*, *Flair*, *Phasis*).
+## 1. Currently `[INSTALLED]` on This PC (Ready Immediately)
+- **Kontakt 8** (sampler host + *Leap* + *Tools*)
+- **Cloud Supply** *(Play Series — Kontakt 8)*: Dark, hazy, melancholic, atmospheric trap/cyber pads, keys, bells, plucks.
+- **Bouquet** *(Play Series — Kontakt 8)*: Warm, dreamy, lush melancholic/indie/pop synths & keys.
+- **Butch Vig Drums** *(Play Series Drums — Kontakt 8)*: Punchy, gritty, processed rock/electronic/cyber drums (`C1–D#2` one-shots, `C3+` grooves).
+- **80s New Wave** *(Leap Expansion — Kontakt 8)*: Retro 80s/synthwave loops & one-shots (hold single keys in loop zone).
+- **Bump** *(Massive X / Leap)*: Modern rhythmic grooves & synth presets.
+- **Guitar Rig 7** *(FX — loadable via `fx_add`)*: Amps, cabs, tape/lo-fi, shimmer delays, creative filters & multi-FX.
+- **Bite** *(FX — loadable via `fx_add`)*: Bitcrusher / sample-rate reduction / gritty cyber lo-fi texture.
 
 ---
 
-## 3. How to Advise the Musician by Mood
-When the user describes a vibe (e.g. *"epischer melancholischer Cyber-Track"* or *"warmer Neo-Soul"*):
-1. Propose a **cohesive 3–5 instrument palette** split into roles (Drums, Bass, Harmony/Pad, Lead/Texture).
-2. Always lead with **`[INSTALLED]`** picks that work right now (e.g., *Cloud Supply* + *Bouquet* + *Butch Vig Drums* + *Guitar Rig 7* + *Bite*).
-3. Optionally suggest 1–2 **`[LICENSE]`** upgrades from Komplete 15 Standard that would elevate the exact mood (e.g., *Noire* + *Conflux* + *Raum* for melancholic cyber), clearly noting they are already in their Komplete 15 Standard license.
-4. Respect each instrument's playstyle (pattern-hold vs. polyphonic vs. monophonic legato overlap) when writing MIDI!
+## 2. Full Licensed Catalog by Mood & Role (`[LICENSE]` — Available in Native Access)
+
+### Pianos, Felt & Emotional Keys
+- **Noire**: Intimate felt & pure concert grand + *Particles Engine* (top pick for melancholic/cinematic; wide velocity `35–90`, expressive `CC64`).
+- **Una Corda**: Nils Frahm's hauntingly fragile single-string / cotton / felt piano (unmatched for dark, minimal, emotional ballads & cyber-noir).
+- **The Grandeur** (bright concert grand), **The Maverick** (vintage 1905 character grand), **The Gentleman** (warm vintage upright), **The Giant** (huge cinematic bass-heavy grand + dark FX layer).
+- **Scarbee Vintage Keys** (Rhodes, Wurlitzer, Clavinet, Pianet), **Vintage Organs** (Hammond B3 / Vox / Farfisa).
+- **Sonuscore - Pipe Organ**: Epic, dramatic church/cinematic pipe organ.
+
+### Play Series — Pads, Keys, Vocals & Modern Textures (Kontakt 8)
+*(Playstyle: normal polyphonic MIDI + automate Kontakt macro knobs for filter/space movement)*
+- **Melancholic / Dark / Cyber / Ambient:** `Cloud Supply` `[INSTALLED]`, `Ethereal Earth` (organic/world hybrid pads), `Lo-Fi Glow` (dusty lo-fi keys/pads), `Bazzazian Tapes` (dark analog-tape hip-hop/cinematic), `40s Very Own - Keys` (moody Toronto R&B/OVO keys), `Deft Lines` (dark drill/trap/cyber keys), `Homage` (warm dusty retro), `Melted Vibes` (warped chill/lo-fi), `Hybrid Keys` (acoustic/synth hybrid).
+- **Lush / Dreamy / Pop / R&B / Soul:** `Bouquet` `[INSTALLED]`, `Analog Dreams` (classic 70s/80s analog synths), `Glaze` (glossy vocal chops & pads), `Duets` (vocal + synth hybrid), `Soul Sessions` (warm vintage soul), `Ignition Keys` (modern pop/EDM keys), `Sway` (chill/smooth modern), `Utopia` (trance/euphoric/cinematic), `Feel It` (deep house/electronic), `Stacks` (vintage hip-hop/sampled), `Modular Icons` (classic modular synth leads/arps), `Play Series Selection`.
+
+### Synthesizers & Experimental / Cinematic Sound Design
+- **Massive X** (+ Factory Library & **11 Expansions:** `Bounce`, `Bump` `[INSTALLED]`, `Drive`, `Haze`, `Mechanix`, `Moebius`, `Our House`, `Pulse`, `Quest`, `Rush`, `Scene`): Flagship modern wavetable synth for cyber leads, dark basses, evolving pads & filter sweeps.
+- **Absynth 5** *(legacy gem!)*: Legendary dark, eerie, evolving ambient/sci-fi/cyber soundscapes & morphing pads.
+- **Massive**: Classic aggressive wavetable synth.
+- **FM8**: Crystalline, metallic, bell-like DX7/cyber keys, plucks & sharp FM basses.
+- **Monark** *(Reaktor)*: Fat Moog-style analog monosynth for deep sub-basses & gliding leads *(overlap consecutive notes `15–30 ms` for smooth legato glide!)*.
+- **Super 8**: Warm vintage 8-voice polysynth.
+- **Kinetic Metal** & **Kinetic Treats**: Unconventional metallic, clockwork, eerie cinematic textures & evolving drones.
+- **Playbox**: Instant chord/texture generator for dark, ambient & experimental pads.
+- **Retro Machines MK2**: Sampled vintage analog classics (Prophet, Juno, JP-8, Minimoog).
+- **Reaktor 6** (+ `Reaktor Factory Library`, `Reaktor Factory Selection R2`, `Reaktor Blocks`, `Reaktor Blocks Wired`, `Blocks Primes`, `Form` [sample morphing], `Kontour` [expressive phase-mod], `Rounds` [sequenced poly/mono], `Reaktor Prism` / `Mikro Prism` [glassy modal bells/mallets], `Reaktor Spark R2`, `The Finger R2` [live MIDI-triggered FX]).
+
+### Drums, Percussion & Rhythm
+- **Acoustic Kits:** `Studio Drummer` (modern pop/rock/indie), `Abbey Road 60s Drummer` (warm vintage 60s).
+- **Electronic / Hybrid / Hip-Hop:** `Butch Vig Drums` `[INSTALLED]`, `Battery 4` (+ Factory Library), `Drum Lab` (acoustic+electronic layering), `Polyplex` (layered glitch/cyber percussion), `40s Very Own - Drums`, `Karriem Riggins Drums`, `Empire Breaks`, `Rudiments`, `TRK-01` (`TRK-01 Kick`, `TRK-01 Bass`).
+- **Genre Expansions:** `80s New Wave` `[INSTALLED]`, `Chromatic Fire`, `Indigo Dust`, `Nocturnal State` (dark techno/cyber), `Spectrum Quake`, `Stadium Flex`, `Maschine 2` (+ Factory Selection).
+
+### Guitars, Basses, Strings, Horns & World
+- **Guitars (Pattern-Hold + Melody modes!):** `Session Guitarist - Electric Sunburst` (Les Paul rock/pop), `Session Guitarist - Electric Mint` (clean/funk/indie Strat), `Session Guitarist - Strummed Acoustic` (acoustic strumming). *(Playstyle: Pattern patches trigger rhythmic strums/riffs by holding chords + keyswitches for pattern/ending; Melody patches use normal notes + slight overlap for slides!)*
+- **Basses:** `Session Bassist - Prime Bass` (modern precision bass, pattern + melody + slide overlap), `Scarbee Rickenbacker Bass` (gritty rock/indie pick/finger), `Scarbee MM-Bass` (funk/soul slap & finger).
+- **Orchestral & Brass:** `Session Strings 2` (pop/cinematic strings — use `CC1`/`CC11` swells + keyswitches), `Session Horns` (soul/funk/pop brass section).
+- **World / Organic:** `World Colors Clar-Duduk` *(Evolution Series — deeply emotional Armenian duduk/clarinet woodwind!)*, `Cuba`, `India`, `Middle East`, `West Africa`.
+- **General Sampler Libraries:** `Kontakt Factory Library`, `Kontakt Factory Library 2`, `Kontakt Factory Selection` (covers choir, orchestral, band, synth, world basics).
+
+### Mixing, Mastering & Creative FX (`fx_add`-ready once installed)
+- **Mastering:** `Ozone 11 Standard` (EQ, Imager, Maximizer, Stabilizer).
+- **Reverb & Delay:** `Raum` (lush cyber/ambient reverb), `Reflektor` (convolution reverb), `Replika` & `Replika XT` (tape/diffusion/ducking delay).
+- **Distortion / Lo-Fi / Vocal:** `Guitar Rig 7` `[INSTALLED]`, `Bite` `[INSTALLED]`, `Trash` (multi-band distortion), `Dirt` (analog saturation), `Driver` (resonant filter + distortion), `Freak` (ring-mod/radio lo-fi), `Rammfire` (heavy metal amp), `VocalSynth 2` (vocoder/cyber vocals), `Traktors 12` (DJ creative FX).
+- **Modulation:** `Choral` (chorus), `Flair` (flanger), `Phasis` (phaser).
+- **Dynamics & Channel Strip:** `Supercharger` / `Supercharger GT` (tube compression), `Transient Master FX` (punch/sustain shaper), `Solid Bus Comp FX`, `Solid Dynamics FX`, `Solid EQ FX`.
+- *(Note: user also has an unregistered **Plugin Alliance Bundle for Komplete Standard** code in their NI account.)*
+
+---
+
+## 3. Mood-Matching Rules
+1. Always propose a cohesive 3–5 instrument palette (Drums, Bass, Pad/Harmony, Lead/Texture) using **only** products from this catalog.
+2. Lead with **`[INSTALLED]`** picks that work right now, then suggest 1–3 **`[LICENSE]`** upgrades that fit the exact mood (e.g., for melancholic cyber: `Cloud Supply` + `Butch Vig Drums` `[INSTALLED]`, plus `Una Corda` / `Noire` + `Absynth 5` / `Massive X` + `Raum` `[LICENSE]`).
+3. Apply the right MIDI playstyle for the chosen library (pattern-hold for Session Guitarist/Leap, legato overlap for Monark/Prime Bass, `CC1`/`CC11` for Session Strings 2 / Clar-Duduk, `CC64` + dynamic velocities for Noire / Una Corda).
