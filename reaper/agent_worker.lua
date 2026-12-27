@@ -186,7 +186,8 @@ end
 -- Action Handlers
 -- ---------------------------------------------------------------------------
 
-local HANDLERS = {
+local HANDLERS
+HANDLERS = {
   ping = {
     mutating = false,
     fn = function(_job)
