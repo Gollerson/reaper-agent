@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "reaper-agent": {
+      "type": "local",
+      "command": [
+        "c:/Users/miron/reaper-agent/bridge/.venv/Scripts/python.exe",
+        "-m",
+        "bridge.server"
+      ],
+      "environment": {
+        "REAPER_AGENT_ROOT": "c:/Users/miron/reaper-agent"
+      },
+      "enabled": true
+    }
+  }
+}

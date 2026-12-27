@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REAPER KI-Assistent</title>
+  <style>
+    :root {
+      --bg: #13161b;
+      --card: #1c212b;
+      --card-hover: #252c39;
+      --border: #2e3748;
+      --text: #f3f6fb;
+      --muted: #9aa7bd;
+      --green: #22c55e;
+      --green-dark: #15803d;
+      --red: #ef4444;
+      --red-dark: #b91c1c;
+      --blue: #3b82f6;
+      --blue-dark: #1d4ed8;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      padding: 16px 24px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      background: #232a36;
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--red);
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 10px rgba(34, 197, 94, 0.7); }
+    .dot.warn { background: var(--amber); }
+
+    main {
+      flex: 1;
+      max-width: 880px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow: hidden;
+    }
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+    .preset-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    .preset-btn:hover:not(:disabled) {
+      background: var(--card-hover);
+      border-color: var(--blue);
+      transform: translateY(-1px);
+    }
+    .preset-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .chat-box {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msg {
+      max-width: 85%;
+      padding: 13px 16px;
+      border-radius: 14px;
+      font-size: 16px;
+      line-height: 1.48;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--blue-dark);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.ai {
+      align-self: flex-start;
+      background: #252c39;
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .msg.sys {
+      align-self: center;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      color: #dbeafe;
+      font-size: 14px;
+      text-align: center;
+    }
+    .msg.err {
+      align-self: center;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      font-size: 15px;
+    }
+
+    .composer {
+      display: flex;
+      gap: 10px;
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      height: 60px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 14px 16px;
+      font-size: 16px;
+      font-family: inherit;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--blue); }
+    .send-btn {
+      padding: 0 26px;
+      border: none;
+      border-radius: 12px;
+      background: var(--blue);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .send-btn:hover:not(:disabled) { background: var(--blue-dark); }
+    .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    footer {
+      max-width: 880px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 8px 20px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .action-btn {
+      padding: 16px 20px;
+      border: none;
+      border-radius: 12px;
+      font-size: 17px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: filter 0.15s, transform 0.08s;
+    }
+    .action-btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .commit-btn { background: var(--green-dark); }
+    .rollback-btn { background: var(--red-dark); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">🎛️ REAPER KI-Assistent</div>
+    <div class="status-group">
+      <div class="pill" id="reaper-pill">
+        <span class="dot" id="reaper-dot"></span>
+        <span id="reaper-text">Verbinde mit REAPER…</span>
+      </div>
+      <div class="pill" id="context-pill" style="display:none;"></div>
+      <div class="pill" id="engine-pill" style="display:none;"></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="presets">
+      <button class="preset-btn" data-prompt="Erkenne das ausgewählte Audio-Item als MIDI und lege es auf eine neue Entwurfsspur.">
+        🎹 Spur als MIDI erkennen
+      </button>
+      <button class="preset-btn" data-prompt="Mach den Sound der ausgewählten Spur (oder des Hauptinstruments) wärmer und voller, ohne dass er dumpf wird.">
+        🔥 Sound wärmer machen
+      </button>
+      <button class="preset-btn" data-prompt="Reduziere unangenehme Schärfe und Zischen im markierten Bereich (oder auf der ausgewählten Spur) und prüfe das Ergebnis.">
+        ✨ Schärfe / Zischen mildern
+      </button>
+      <button class="preset-btn" data-prompt="Prüfe Lautstärke, Dynamik, Stereobreite und Übersteuerungen im Projekt und gib mir eine kurze, einfache Einschätzung.">
+        🎚️ Mix &amp; Lautstärke prüfen
+      </button>
+    </div>
+
+    <div class="chat-box" id="chat-box">
+      <div class="msg ai">Hallo! Sag mir einfach in normalen Worten, was ich in REAPER für dich machen soll – oder klick oben auf eine der Schnelltasten.
+
+Du kannst nichts kaputtmachen: Mit dem roten Knopf „Rückgängig“ unten ist jede Änderung mit einem Klick wieder weg.</div>
+    </div>
+
+    <div class="composer">
+      <textarea id="prompt-input" placeholder="Was möchtest du ändern? (z. B. „Mach das Klavier etwas leiser und wärmer“)"></textarea>
+      <button class="send-btn" id="send-btn">Ausführen</button>
+    </div>
+  </main>
+
+  <footer>
+    <button class="action-btn commit-btn" id="commit-btn">✓ Übernehmen</button>
+    <button class="action-btn rollback-btn" id="rollback-btn">↩ Rückgängig</button>
+  </footer>
+
+  <script>
+    const chatBox = document.getElementById("chat-box");
+    const promptInput = document.getElementById("prompt-input");
+    const sendBtn = document.getElementById("send-btn");
+    const commitBtn = document.getElementById("commit-btn");
+    const rollbackBtn = document.getElementById("rollback-btn");
+    const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+
+    const reaperDot = document.getElementById("reaper-dot");
+    const reaperText = document.getElementById("reaper-text");
+    const contextPill = document.getElementById("context-pill");
+    const enginePill = document.getElementById("engine-pill");
+
+    let busy = false;
+
+    function addMsg(text, cls) {
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return div;
+    }
+
+    function setBusy(flag) {
+      busy = flag;
+      sendBtn.disabled = flag;
+      promptInput.disabled = flag;
+      commitBtn.disabled = flag;
+      rollbackBtn.disabled = flag;
+      presetBtns.forEach(b => b.disabled = flag);
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const st = await res.json();
+        if (st.connected) {
+          reaperDot.className = "dot ok";
+          reaperText.textContent = `Verbunden mit REAPER (${st.project_name})`;
+          const parts = [`${st.track_count} Spur(en)`];
+          if (st.selected_track_names && st.selected_track_names.length > 0) {
+            parts.push(`Aktiv: ${st.selected_track_names.join(", ")}`);
+          }
+          if (st.time_selection && st.time_selection.active) {
+            parts.push(`Markiert: ${st.time_selection.start_sec.toFixed(1)}–${st.time_selection.end_sec.toFixed(1)}s`);
+          }
+          contextPill.textContent = parts.join(" · ");
+          contextPill.style.display = "inline-flex";
+          commitBtn.textContent = st.staged_count > 0
+            ? `✓ Übernehmen (${st.staged_count})`
+            : "✓ Übernehmen";
+        } else {
+          reaperDot.className = "dot";
+          reaperText.textContent = "Bitte REAPER öffnen";
+          contextPill.style.display = "none";
+          commitBtn.textContent = "✓ Übernehmen";
+        }
+
+        if (st.engine && !st.engine.available) {
+          enginePill.innerHTML = '<span class="dot warn"></span><span>OpenCode CLI fehlt noch</span>';
+          enginePill.style.display = "inline-flex";
+        } else if (st.engine && st.engine.available) {
+          enginePill.innerHTML = '<span class="dot ok"></span><span>OpenCode Go bereit</span>';
+          enginePill.style.display = "inline-flex";
+        }
+      } catch (_err) {
+        reaperDot.className = "dot";
+        reaperText.textContent = "Verbindung unterbrochen";
+      }
+    }
+
+    async function sendPrompt(text) {
+      const clean = (text || "").trim();
+      if (!clean || busy) return;
+      addMsg(clean, "user");
+      promptInput.value = "";
+      setBusy(true);
+      const waitNode = addMsg("Höre rein und arbeite in REAPER…", "sys");
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: clean })
+        });
+        const data = await res.json();
+        waitNode.remove();
+        addMsg(data.reply || "Fertig!", data.ok ? "ai" : "err");
+      } catch (err) {
+        waitNode.remove();
+        addMsg("Verbindungsfehler zum lokalen Assistenten.", "err");
+      } finally {
+        setBusy(false);
+        refreshStatus();
+      }
+    }
+
+    sendBtn.addEventListener("click", () => sendPrompt(promptInput.value));
+    promptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendPrompt(promptInput.value);
+      }
+    });
+    presetBtns.forEach(btn => {
+      btn.addEventListener("click", () => sendPrompt(btn.dataset.prompt));
+    });
+
+    commitBtn.addEventListener("click", async () => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const res = await fetch("/api/commit", { method: "POST" });
+        const data = await res.json();
+        addMsg(data.message || "Übernommen.", data.ok ? "sys" : "err");
+      } catch (_err) {
+        addMsg("Übernehmen fehlgeschlagen.", "err");
+      } finally {
+        setBusy(false);
+        refreshStatus();
+      }
+    });
+
+    rollbackBtn.addEventListener("click", async () => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const res = await fetch("/api/rollback", { method: "POST" });
+        const data = await res.json();
+        addMsg(data.message || "Rückgängig ausgeführt.", data.ok ? "sys" : "err");
+      } catch (_err) {
+        addMsg("Rückgängig fehlgeschlagen.", "err");
+      } finally {
+        setBusy(false);
+        refreshStatus();
+      }
+    });
+
+    refreshStatus();
+    setInterval(refreshStatus, 2500);
+  </script>
+</body>
+</html>

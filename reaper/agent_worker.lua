@@ -22,6 +22,7 @@ local snapshot_handler = require("handlers.snapshot")
 local patch_handler = require("handlers.patch")
 local stage_midi_handler = require("handlers.stage_midi")
 local render_handler = require("handlers.render")
+local session_handler = require("handlers.session")
 
 local INBOX_DIR = root_dir .. "/ipc/inbox"
 local OUTBOX_DIR = root_dir .. "/ipc/outbox"
@@ -255,6 +256,16 @@ local HANDLERS = {
     fn = render_handler.make_handler(RENDERS_DIR),
   },
 
+  commit_staged_tracks = {
+    mutating = true,
+    fn = session_handler.commit_staged_tracks,
+  },
+
+  rollback_last_turn = {
+    mutating = false,
+    fn = session_handler.rollback_last_turn,
+  },
+
   reload_handlers = {
     mutating = false,
     fn = function(_job)
@@ -263,6 +274,7 @@ local HANDLERS = {
         "handlers.patch",
         "handlers.stage_midi",
         "handlers.render",
+        "handlers.session",
       }
       for i = 1, #mods do
         package.loaded[mods[i]] = nil
@@ -271,10 +283,13 @@ local HANDLERS = {
       patch_handler = require("handlers.patch")
       stage_midi_handler = require("handlers.stage_midi")
       render_handler = require("handlers.render")
+      session_handler = require("handlers.session")
       HANDLERS.get_state_snapshot.fn = snapshot_handler.get_state_snapshot
       HANDLERS.apply_param_patch.fn = patch_handler.apply_param_patch
       HANDLERS.apply_stage_midi.fn = stage_midi_handler.apply_stage_midi
       HANDLERS.render_audio.fn = render_handler.make_handler(RENDERS_DIR)
+      HANDLERS.commit_staged_tracks.fn = session_handler.commit_staged_tracks
+      HANDLERS.rollback_last_turn.fn = session_handler.rollback_last_turn
       return { reloaded = mods }
     end,
   },
