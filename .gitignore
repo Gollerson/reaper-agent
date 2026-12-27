@@ -2,7 +2,8 @@
 ipc/inbox/*
 ipc/outbox/*
 ipc/deadletter/*
-ipc/heartbeat.json
+ipc/*.json
+ipc/*.flag
 !ipc/inbox/.gitkeep
 !ipc/outbox/.gitkeep
 !ipc/deadletter/.gitkeep
