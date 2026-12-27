@@ -63,6 +63,26 @@ def install_torch_and_deps() -> None:
     )
 
 
+def _download_vendor_zip(vendor_dir: Path) -> None:
+    import shutil
+    import tempfile
+    import urllib.request
+    import zipfile
+
+    zip_url = "https://github.com/mimbres/YourMT3/archive/refs/heads/main.zip"
+    print(f"[setup] Falling back to ZIP download: {zip_url}", file=sys.stderr, flush=True)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        zip_path = Path(tmpdir) / "yourmt3.zip"
+        urllib.request.urlretrieve(zip_url, zip_path)
+        extract_dir = Path(tmpdir) / "extracted"
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extractall(extract_dir)
+        roots = [p for p in extract_dir.iterdir() if p.is_dir()]
+        if not roots:
+            raise RuntimeError("Downloaded YourMT3 archive was empty.")
+        shutil.move(str(roots[0]), str(vendor_dir))
+
+
 def clone_vendor_repo(*, force: bool = False) -> Path:
     vendor_dir = ROOT_DIR / "ml" / "vendor" / "YourMT3"
     if vendor_dir.exists() and not force:
@@ -73,7 +93,19 @@ def clone_vendor_repo(*, force: bool = False) -> Path:
         raise RuntimeError(
             f"Refusing to overwrite existing {vendor_dir}. Remove it manually to force re-clone."
         )
-    _run_cmd(["git", "clone", "--depth", "1", YOURMT3_GIT_URL, str(vendor_dir)])
+    cmd = ["git"]
+    if sys.platform == "win32":
+        cmd.extend(["-c", "http.sslBackend=schannel"])
+    cmd.extend(["clone", "--depth", "1", YOURMT3_GIT_URL, str(vendor_dir)])
+    try:
+        _run_cmd(cmd)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(
+            f"[setup] git clone failed ({exc}); using HTTPS ZIP fallback...",
+            file=sys.stderr,
+            flush=True,
+        )
+        _download_vendor_zip(vendor_dir)
     return vendor_dir
 
 
