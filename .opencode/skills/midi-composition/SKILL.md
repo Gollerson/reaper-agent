@@ -35,6 +35,6 @@ Include CCs whenever the target instrument responds to them:
 - **Piano / Electric Piano / Harp:** `CC64` (Sustain Pedal) — press (`127`) `15–40 ms` *after* chord onset and lift (`0`) cleanly at every harmonic change so chords never blur together.
 - **Strings / Brass / Pads / Leads:** `CC1` (Modulation/Dynamics) and `CC11` (Expression) — write smooth 6–12 point swells across held notes and phrases instead of static flat notes.
 
-## 6. Tool Discipline (`apply_stage_midi`)
+## 6. Tool Discipline (`apply_stage_midi`) & Instrument Choice
 - Always provide explicit `start_sec` and `end_sec` (or `duration_sec`) on every note object, relative to the item's `start_sec`.
-- When writing for an existing instrument track, pass `route_to_track_guid` so `[STAGE] <Name>` routes MIDI non-destructively into that instrument immediately.
+- **Prefer real VSTis (Kontakt 8, AD2, etc.) over `ReaSynth`/`ReaSynDr`:** When writing for an existing instrument track, pass `route_to_track_guid` so `[STAGE] <Name>` routes MIDI non-destructively into that instrument immediately. Do NOT silently add `ReaSynth`/`ReaSynDr` on new tracks when Kontakt 8 is available — load the `vsti-drums-routing` skill to check installed Kontakt libraries or saved `.RfxChain` presets.

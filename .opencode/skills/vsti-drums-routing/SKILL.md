@@ -5,6 +5,16 @@ description: Expert VSTi routing (Kontakt 8, Addictive Drums 2, samplers), reali
 
 # VSTi Routing, Drum Programming & Stem-to-MIDI in REAPER
 
+## 0. Instrument Priority: Real VSTis First (NO `ReaSynth` / `ReaSynDr` by Default!)
+- **NEVER** add `ReaSynth` or `ReaSynDr` when real VSTis (like **Kontakt 8** or **Addictive Drums 2**) are already in the project or installed on the system, unless the user explicitly asks for REAPER stock synths.
+- **Installed Native Instruments on this PC:**
+  - **Kontakt 8 Libraries:** `Cloud Supply` (atmospheric/melancholic pads, keys, plucks, leads), `Bouquet` (warm/dreamy keys & synths), `Butch Vig Drums` (punchy modern/rock/electronic drums), `80s New Wave` (retro synths/loops), `Bump` (grooves/beats).
+  - **NI Effects (can be loaded directly via `fx_add`):** `Guitar Rig 7`, `Bite` (bitcrusher/lo-fi).
+- **How to load Kontakt 8 instruments:**
+  1. If a matching Kontakt 8 / VSTi track already exists in `get_state_snapshot`, route staged MIDI to it via `route_to_track_guid`.
+  2. If the user has saved REAPER FX Chains (e.g. `Cloud Supply.RfxChain`, `Butch Vig Drums.RfxChain`) in REAPER's `FXChains` folder, `fx_add` with `"<Name>.RfxChain"` loads Kontakt 8 with that exact preset pre-loaded!
+  3. Otherwise, add `Kontakt 8` via `fx_add` (or create the `[STAGE]` MIDI tracks cleanly) and tell the user in 1 friendly sentence which of their installed Kontakt libraries (e.g. *Cloud Supply* for pads, *Butch Vig Drums* for drums) to click inside Kontakt 8 — **do NOT silently replace it with `ReaSynth`**.
+
 ## 1. Non-Destructive VSTi Staging (`apply_stage_midi`)
 - Never overwrite a musician's main MIDI arrangement directly.
 - Always stage new or transcribed MIDI onto a `[STAGE] <Name>` track and pass `route_to_track_guid=<target_vsti_track_guid>`.
