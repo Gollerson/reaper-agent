@@ -21,6 +21,7 @@ local json = require("json")
 local snapshot_handler = require("handlers.snapshot")
 local patch_handler = require("handlers.patch")
 local stage_midi_handler = require("handlers.stage_midi")
+local midi_read_handler = require("handlers.midi_read")
 local render_handler = require("handlers.render")
 local session_handler = require("handlers.session")
 
@@ -252,6 +253,11 @@ HANDLERS = {
     fn = stage_midi_handler.apply_stage_midi,
   },
 
+  get_track_midi = {
+    mutating = false,
+    fn = midi_read_handler.get_track_midi,
+  },
+
   render_audio = {
     mutating = false,
     fn = render_handler.make_handler(RENDERS_DIR),
@@ -274,6 +280,7 @@ HANDLERS = {
         "handlers.snapshot",
         "handlers.patch",
         "handlers.stage_midi",
+        "handlers.midi_read",
         "handlers.render",
         "handlers.session",
       }
@@ -283,11 +290,13 @@ HANDLERS = {
       snapshot_handler = require("handlers.snapshot")
       patch_handler = require("handlers.patch")
       stage_midi_handler = require("handlers.stage_midi")
+      midi_read_handler = require("handlers.midi_read")
       render_handler = require("handlers.render")
       session_handler = require("handlers.session")
       HANDLERS.get_state_snapshot.fn = snapshot_handler.get_state_snapshot
       HANDLERS.apply_param_patch.fn = patch_handler.apply_param_patch
       HANDLERS.apply_stage_midi.fn = stage_midi_handler.apply_stage_midi
+      HANDLERS.get_track_midi.fn = midi_read_handler.get_track_midi
       HANDLERS.render_audio.fn = render_handler.make_handler(RENDERS_DIR)
       HANDLERS.commit_staged_tracks.fn = session_handler.commit_staged_tracks
       HANDLERS.rollback_last_turn.fn = session_handler.rollback_last_turn

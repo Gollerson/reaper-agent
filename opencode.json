@@ -1,15 +1,32 @@
-{
+﻿{
   "$schema": "https://opencode.ai/config.json",
+  "agent": {
+    "reaper-assistant": {
+      "description": "REAPER-Tonmeister-Assistent (nur reaper-agent MCP-Tools, keine Shell-/Web-/Datei-Tools)",
+      "mode": "primary",
+      "permission": {
+        "bash": "deny",
+        "shell": "deny",
+        "write": "deny",
+        "edit": "deny",
+        "read": "deny",
+        "grep": "deny",
+        "glob": "deny",
+        "webfetch": "deny",
+        "websearch": "deny"
+      }
+    }
+  },
   "mcp": {
     "reaper-agent": {
       "type": "local",
       "command": [
-        "c:/Users/miron/reaper-agent/bridge/.venv/Scripts/python.exe",
+        "C:/Users/miron/reaper-agent/bridge/.venv/Scripts/python.exe",
         "-m",
         "bridge.server"
       ],
       "environment": {
-        "REAPER_AGENT_ROOT": "c:/Users/miron/reaper-agent"
+        "REAPER_AGENT_ROOT": "C:/Users/miron/reaper-agent"
       },
       "enabled": true
     }

@@ -106,6 +106,43 @@ class ReaperBridgeService:
             logger.warning("get_state_snapshot IPC failure: %s", exc)
             return _map_ipc_error(exc)
 
+    def get_track_midi(
+        self,
+        track_guid: str,
+        *,
+        start_sec: float | None = None,
+        end_sec: float | None = None,
+        max_notes: int = 400,
+        include_ccs: bool = False,
+        include_muted: bool = False,
+        timeout_sec: float | None = None,
+    ) -> dict[str, Any]:
+        if not isinstance(track_guid, str) or not track_guid.strip():
+            return _error_response("INVALID_PARAMS", "'track_guid' must be a non-empty string.")
+        if start_sec is not None and end_sec is not None and float(end_sec) < float(start_sec):
+            return _error_response("INVALID_PARAMS", "'end_sec' must be >= 'start_sec'.")
+
+        params: dict[str, Any] = {
+            "track_guid": track_guid.strip(),
+            "max_notes": int(max_notes),
+            "include_ccs": bool(include_ccs),
+            "include_muted": bool(include_muted),
+        }
+        if start_sec is not None:
+            params["start_sec"] = float(start_sec)
+        if end_sec is not None:
+            params["end_sec"] = float(end_sec)
+
+        try:
+            return self.ipc_client.send_job(
+                "get_track_midi",
+                params,
+                timeout_sec=timeout_sec,
+            )
+        except IpcError as exc:
+            logger.warning("get_track_midi IPC failure: %s", exc)
+            return _map_ipc_error(exc)
+
     def apply_param_patch(
         self,
         patches: list[dict[str, Any]],

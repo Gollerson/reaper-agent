@@ -104,6 +104,36 @@ def get_state_snapshot(
 
 
 @mcp.tool()
+def get_track_midi(
+    track_guid: str,
+    start_sec: float | None = None,
+    end_sec: float | None = None,
+    max_notes: int = 400,
+    include_ccs: bool = False,
+    include_muted: bool = False,
+) -> dict[str, Any]:
+    """Read MIDI notes (and optional CCs) from a single track within a time window.
+
+    Use this on-demand whenever you need to inspect an existing melody, chord
+    progression, or drum pattern on a track without bloating get_state_snapshot
+    or reading raw .rpp files. Pass `start_sec` and `end_sec` (e.g. from the
+    user's time selection) to keep the result small and focused.
+
+    Returns sorted notes (`start_sec`, `end_sec`, `duration_sec`, `pitch`,
+    `note_name`, `velocity`, `channel`) plus a compact `summary` with
+    `unique_pitches`, pitch counts, and time span.
+    """
+    return _service.get_track_midi(
+        track_guid,
+        start_sec=start_sec,
+        end_sec=end_sec,
+        max_notes=max_notes,
+        include_ccs=include_ccs,
+        include_muted=include_muted,
+    )
+
+
+@mcp.tool()
 def apply_param_patch(
     patches: list[dict[str, Any]],
     expected_state_hash: str | None = None,
@@ -117,13 +147,16 @@ def apply_param_patch(
 
     Every patch validates its `before` / `before_norm` value against live REAPER
     state before any mutation is written (all-or-nothing preflight + Undo rollback
-    on error). Supported patch types:
-    - fx_param: {type, track_guid, fx_guid, param_index, before_norm, after_norm}
-    - fx_meta: {type, track_guid, fx_guid, field: "enabled"|"wet", before, after}
-    - fx_add: {type, track_guid, fx_name, position?, skip_if_exists?}
-    - envelope_points: {type, track_guid, target: "track_volume"|"track_pan"|"fx_param", fx_guid?, param_index?, clear_range?, points: [{time_sec, value|value_db|value_norm, shape?, tension?}]}
-    - track_param: {type, track_guid, field: "volume"|"volume_db"|"pan"|"mute"|"solo", before, after}
-    - send_param: {type, track_guid, send_index|dest_track_guid, field: "volume"|"volume_db"|"mute", before, after}
+    on error). COMPLETE list of supported patch types (do NOT probe unknown types):
+    - fx_param: {"type": "fx_param", "track_guid": "...", "fx_guid": "...", "param_index": 0, "before_norm": 0.5, "after_norm": 0.7}
+    - fx_meta: {"type": "fx_meta", "track_guid": "...", "fx_guid": "...", "field": "enabled"|"wet", "before": true|0.5, "after": false|0.3}
+    - fx_add: {"type": "fx_add", "track_guid": "...", "fx_name": "ReaEQ", "position": 0, "skip_if_exists": false}
+    - track_param: {"type": "track_param", "track_guid": "...", "field": "volume"|"volume_db"|"pan"|"mute"|"solo"|"name", "before": ..., "after": ...}
+    - track_delete: {"type": "track_delete", "track_guid": "...", "before_name": "Spur 7"} (undoable via REAPER Undo)
+    - send_param: {"type": "send_param", "track_guid": "...", "send_index": 0, "field": "volume"|"volume_db"|"mute", "before": ..., "after": ...}
+      (may pass "dest_track_guid" instead of "send_index")
+    - envelope_points: {"type": "envelope_points", "track_guid": "...", "target": "track_volume"|"track_pan"|"fx_param", "fx_guid"?: "...", "param_index"?: 0, "clear_range"?: true, "points": [{"time_sec": 8.0, "value_db": -6.0, "shape"?: 0, "tension"?: 0.0}]}
+      Note: for "track_volume", REAPER moves the track fader to 0 dB when creating a new Volume envelope, so `value_db` points represent the ABSOLUTE track volume in dB (anchor them around the track's prior `volume_db`!). For "fx_param", use `value_norm` (0..1); for "track_pan", use `value` (-1..+1).
 
     Returns readback actual values and formatted display strings for every change.
     """

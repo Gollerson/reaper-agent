@@ -267,6 +267,17 @@ local function resolve_and_validate_patch(idx, patch, tracks, fx_by_track, epsil
           prefix, tostring(before), tostring(cur)
         )
       end
+    elseif field == "name" then
+      if type(before) ~= "string" or type(after) ~= "string" then
+        return nil, prefix .. ": track_param.name requires string before and after"
+      end
+      local _, cur = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
+      if cur ~= before then
+        return nil, string.format(
+          "%s: optimistic-lock mismatch on track_param.name (expected '%s', actual '%s')",
+          prefix, before, cur
+        )
+      end
     else
       return nil, string.format("%s: unsupported track_param field '%s'", prefix, field)
     end
@@ -277,6 +288,22 @@ local function resolve_and_validate_patch(idx, patch, tracks, fx_by_track, epsil
       field = field,
       tr = tr,
       after = after,
+    }, nil
+
+  elseif ptype == "track_delete" then
+    local _, cur_name = reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", "", false)
+    if patch.before_name ~= nil and tostring(patch.before_name) ~= cur_name then
+      return nil, string.format(
+        "%s: optimistic-lock mismatch on track_delete.before_name (expected '%s', actual '%s')",
+        prefix, tostring(patch.before_name), cur_name
+      )
+    end
+    return {
+      index = idx,
+      type = ptype,
+      track_guid = track_guid,
+      tr = tr,
+      deleted_name = cur_name,
     }, nil
 
   elseif ptype == "send_param" then
@@ -540,7 +567,7 @@ local function apply_validated_patch(item)
         actual_value = actual,
         actual_display = actual and "muted" or "unmuted",
       }
-    else -- solo
+    elseif item.field == "solo" then
       reaper.SetMediaTrackInfo_Value(item.tr, "I_SOLO", item.after and 1 or 0)
       local actual = (reaper.GetMediaTrackInfo_Value(item.tr, "I_SOLO") > 0)
       return {
@@ -551,7 +578,31 @@ local function apply_validated_patch(item)
         actual_value = actual,
         actual_display = actual and "soloed" or "unsoloed",
       }
+    else -- name
+      reaper.GetSetMediaTrackInfo_String(item.tr, "P_NAME", item.after, true)
+      local _, actual = reaper.GetSetMediaTrackInfo_String(item.tr, "P_NAME", "", false)
+      return {
+        index = item.index,
+        type = item.type,
+        track_guid = item.track_guid,
+        field = item.field,
+        actual_value = actual,
+        actual_display = actual,
+      }
     end
+
+  elseif item.type == "track_delete" then
+    if reaper.ValidatePtr2(0, item.tr, "MediaTrack*") then
+      reaper.DeleteTrack(item.tr)
+    end
+    return {
+      index = item.index,
+      type = item.type,
+      track_guid = item.track_guid,
+      deleted_name = item.deleted_name,
+      actual_value = true,
+      actual_display = "deleted track '" .. tostring(item.deleted_name) .. "'",
+    }
 
   elseif item.type == "send_param" then
     if item.field == "volume" then
@@ -618,12 +669,18 @@ local function apply_validated_patch(item)
 
   elseif item.type == "envelope_points" then
     local env = nil
+    local created_new_env = false
+    local prior_fader_db = nil
+    if item.target == "track_volume" then
+      prior_fader_db = linear_to_db(reaper.GetMediaTrackInfo_Value(item.tr, "D_VOL"))
+    end
     if item.target == "fx_param" then
       env = reaper.GetFXEnvelope(item.tr, item.fx_idx, item.param_index, true)
     else
       local env_name = (item.target == "track_volume") and "Volume" or "Pan"
       env = reaper.GetTrackEnvelopeByName(item.tr, env_name)
       if not env then
+        created_new_env = true
         -- Save track selection, select only target track, toggle envelope visible to create it
         local saved_sel = {}
         local total = reaper.CountTracks(0)
@@ -683,7 +740,7 @@ local function apply_validated_patch(item)
     end
     reaper.Envelope_SortPoints(env)
 
-    return {
+    local env_result = {
       index = item.index,
       type = item.type,
       track_guid = item.track_guid,
@@ -696,6 +753,19 @@ local function apply_validated_patch(item)
       actual_value = #item.points,
       actual_display = string.format("%d envelope point(s) [%.2f-%.2fs]", #item.points, t_min, t_max),
     }
+    if item.target == "track_volume" then
+      local cur_fader_db = linear_to_db(reaper.GetMediaTrackInfo_Value(item.tr, "D_VOL"))
+      env_result.prior_fader_db = prior_fader_db
+      env_result.current_fader_db = cur_fader_db
+      if created_new_env then
+        env_result.note = string.format(
+          "REAPER moved track fader from %.2f dB to %.2f dB on Volume envelope creation; envelope points represent absolute track dB.",
+          prior_fader_db or 0.0,
+          cur_fader_db or 0.0
+        )
+      end
+    end
+    return env_result
   end
 end
 

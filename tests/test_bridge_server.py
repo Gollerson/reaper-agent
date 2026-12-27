@@ -456,6 +456,7 @@ class TestMcpStdioIntegration(unittest.TestCase):
                 tool_names,
                 {
                     "get_state_snapshot",
+                    "get_track_midi",
                     "apply_param_patch",
                     "apply_stage_midi",
                     "analyze_audio",

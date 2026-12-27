@@ -29,8 +29,12 @@ SYSTEM_PREAMBLE = (
     "für einen Musiker ohne Technik-Hintergrund. "
     "Führe den Wunsch des Musikers DIREKT aus (frage nur zurück, wenn etwas völlig "
     "unklar ist). Nutze ausschließlich die `reaper-agent` MCP-Tools (get_state_snapshot, "
-    "apply_param_patch, apply_stage_midi, analyze_audio, transcribe_stem). "
-    "Bearbeite KEINE Dateien im Projektordner und führe keine Shell-Befehle aus. "
+    "get_track_midi, apply_param_patch, apply_stage_midi, analyze_audio, transcribe_stem). "
+    "Nutze `get_track_midi(track_guid, start_sec, end_sec)` wenn du bestehende MIDI-Noten "
+    "einer Spur lesen willst – lies niemals .rpp-Dateien direkt. "
+    "Spickzettel REAPER Stock-Drums (ReaSynDr): Kick=36 (C2), Snare=38 (D2), "
+    "Closed Hi-Hat=42 (F#2), Open Hi-Hat=46 (A#2), Crash=49 (C#3). "
+    "Bearbeite KEINE Dateien im Projektordner, suche NICHT im Web und führe keine Shell-Befehle aus. "
     "Verwende für alle schreibenden Änderungen dieselbe turn_id: {turn_id}. "
     "Rufe analyze_audio höchstens 2-mal pro Anfrage auf (max. 1x vorher, 1x nachher) – "
     "keine langen Diagnose- oder Render-Schleifen! "
@@ -330,7 +334,7 @@ class OpenCodeRunner:
         if resolved.lower().endswith((".cmd", ".bat")):
             full_prompt = re.sub(r"[\r\n]+", " | ", full_prompt)
 
-        cmd = [resolved, "run", "--format", "json", "--thinking", "--auto"]
+        cmd = [resolved, "run", "--agent", "reaper-assistant", "--format", "json", "--thinking", "--auto"]
         if model and model.strip() and model.strip() != "(Standard)":
             cmd.extend(["--model", model.strip()])
         if session_id and session_id.strip():

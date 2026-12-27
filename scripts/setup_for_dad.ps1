@@ -97,6 +97,23 @@ if (-not $SkipVenvs) {
 # 3. opencode.json dynamisch auf den aktuellen Ordner schreiben (für jeden PC/Benutzer!)
 $OpenCodeConfig = @{
     "`$schema" = "https://opencode.ai/config.json"
+    agent = @{
+        "reaper-assistant" = @{
+            description = "REAPER-Tonmeister-Assistent (nur reaper-agent MCP-Tools, keine Shell-/Web-/Datei-Tools)"
+            mode = "primary"
+            permission = @{
+                bash = "deny"
+                shell = "deny"
+                write = "deny"
+                edit = "deny"
+                read = "deny"
+                grep = "deny"
+                glob = "deny"
+                webfetch = "deny"
+                websearch = "deny"
+            }
+        }
+    }
     mcp = @{
         "reaper-agent" = @{
             type = "local"
