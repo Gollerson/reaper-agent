@@ -20,6 +20,14 @@ description: Expert VSTi routing (Kontakt 8, Addictive Drums 2, samplers), reali
 - Always stage new or transcribed MIDI onto a `[STAGE] <Name>` track and pass `route_to_track_guid=<target_vsti_track_guid>`.
 - The bridge automatically creates a **MIDI-only Send** (`I_SRCCHAN=-1, I_MIDIFLAGS=0`) into the target VSTi track (Kontakt 8, Addictive Drums 2, Omnisphere, etc.), so the staged part is immediately audible through the user's exact instrument and FX chain while staying 1-click commit/rollback safe.
 
+## 1b. Critical Kontakt 8 Key-Range & Octave Rules (Verified from Official Manuals!)
+- **1-Octave Naming Offset:** Kontakt uses **`C3 = MIDI 60`** (Yamaha convention), while REAPER/scientific notation uses **`C4 = MIDI 60`**. Therefore:
+  - Kontakt `C0` = **`MIDI 24`** | Kontakt `C1` = **`MIDI 36`** | Kontakt `C2` = **`MIDI 48`** | Kontakt `C3` = **`MIDI 60`**!
+- **Verify Every Kontakt Track Produces Audio:** After staging MIDI onto a Kontakt track, run a quick `analyze_audio(render_mode="track_post_fx", track_guid=...)` over an active passage. If `true_peak_dbtp <= -120 dB`, your notes are outside the library's mapped key range or off by 1 octave!
+- **Verified Library Keymaps:**
+  - **NI Middle East (Percussion / Ensemble):** Lowest red octave = 12 Pattern-Hold keys at Kontakt `C1–B1` = **`MIDI 36–47`** (hold long notes for full grooves!). `CC1` ModWheel controls low-to-high instrument balance (Ensemble) or fill speed (solo Percussion).
+  - **Evolution Series — World Colors Clar-Duduk:** Natural playable range centers on **`MIDI 62–72` (`D4–C5`)** (notes above `C5` like `D5–F5` are silent!). `CC11` controls Expression; velocity thresholds (`0–80`, `81–109`, `110–127`) switch the 3 articulation boxes; `C0` (`MIDI 24`) starts slot keyswitches.
+
 ## 2. Inspecting Heavy VSTis (Kontakt 8 / AD2) Safely
 - Heavy samplers expose hundreds or thousands of empty host-automation slots (`#000`–`#511`).
 - **Never** call `get_state_snapshot(include_fx_params=True)` broadly on Kontakt 8 or AD2 without narrowing scope.
