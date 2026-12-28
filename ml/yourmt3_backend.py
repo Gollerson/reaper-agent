@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+import os
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Any, Callable
 
@@ -27,10 +29,32 @@ MODEL_SPECS: dict[str, dict[str, Any]] = {
         "hf_repo": "mimbres/YourMT3",
         "approx_params": "45M",
         "recommended_min_vram_gb": 3.0,
-        "checkpoint_arg": "mc13_256_all_cross_v6_xk5_amp0811_edr005_attend_c_full_plus_2psn_nl26_sb_b26r_800k",
+        "checkpoint_arg": "notask_all_cross_v6_xk2_amp0811_gm_ext_plus_nops_b72@model.ckpt",
+        "extra_args": [],
         "relative_globs": [
+            "**/notask_all_cross_v6_xk2_amp0811_gm_ext_plus_nops_b72/**/model.ckpt",
             "ymt3_plus/**/*.ckpt",
-            "**/*ymt3*/*.ckpt",
+            "**/*.ckpt",
+        ],
+    },
+    "yptf_multi": {
+        "display_name": "YPTF+Multi (PS)",
+        "hf_repo": "mimbres/YourMT3",
+        "approx_params": "60M",
+        "recommended_min_vram_gb": 4.0,
+        "checkpoint_arg": "mc13_256_all_cross_v6_xk5_amp0811_edr005_attend_c_full_plus_2psn_nl26_sb_b26r_800k@model.ckpt",
+        "extra_args": [
+            "-tk", "mc13_full_plus_256",
+            "-dec", "multi-t5",
+            "-nl", "26",
+            "-enc", "perceiver-tf",
+            "-ac", "spec",
+            "-hop", "300",
+            "-atc", "1",
+        ],
+        "relative_globs": [
+            "**/mc13_256_all_cross_v6_xk5_amp0811_edr005_attend_c_full_plus_2psn_nl26_sb_b26r_800k/**/model.ckpt",
+            "**/*2psn*/*.ckpt",
             "**/*.ckpt",
         ],
     },
@@ -39,10 +63,28 @@ MODEL_SPECS: dict[str, dict[str, Any]] = {
         "hf_repo": "mimbres/YourMT3",
         "approx_params": "80M+",
         "recommended_min_vram_gb": 6.0,
-        "checkpoint_arg": "mc13_256_g4_all_v7_mt3f_sqr_rms_moe_wf4_n8k2_silu_rope_rp_b36_nops",
+        "checkpoint_arg": "mc13_256_g4_all_v7_mt3f_sqr_rms_moe_wf4_n8k2_silu_rope_rp_b36_nops@last.ckpt",
+        "extra_args": [
+            "-tk", "mc13_full_plus_256",
+            "-dec", "multi-t5",
+            "-nl", "26",
+            "-enc", "perceiver-tf",
+            "-sqr", "1",
+            "-ff", "moe",
+            "-wf", "4",
+            "-nmoe", "8",
+            "-kmoe", "2",
+            "-act", "silu",
+            "-epe", "rope",
+            "-rp", "1",
+            "-ac", "spec",
+            "-hop", "300",
+            "-atc", "1",
+        ],
         "relative_globs": [
+            "**/mc13_256_g4_all_v7_mt3f_sqr_rms_moe_wf4_n8k2_silu_rope_rp_b36_nops/**/last.ckpt",
             "yptf_moe/**/*.ckpt",
-            "**/*moe*/*.ckpt",
+            "**/*moe*/**/*.ckpt",
             "**/*.ckpt",
         ],
     },
@@ -89,7 +131,12 @@ def check_yourmt3_ready(
         torch_version = None
         cuda_available = False
 
-    vendor_installed = (vendor_dir / "amt" / "src" / "model_helper.py").is_file()
+    has_helper = (
+        (vendor_dir / "model_helper.py").is_file()
+        or (vendor_dir / "amt" / "src" / "model_helper.py").is_file()
+    )
+    has_src = (vendor_dir / "amt" / "src" / "model").is_dir()
+    vendor_installed = has_helper and has_src
     ckpt = _find_checkpoint(weights_dir, variant)
 
     missing: list[str] = []
@@ -193,9 +240,12 @@ def transcribe_with_yourmt3(
     import torch  # type: ignore[import-not-found]
     import torchaudio  # type: ignore[import-not-found]
 
-    src_dir = Path(status["vendor_dir"]) / "amt" / "src"
-    if str(src_dir) not in sys.path:
-        sys.path.insert(0, str(src_dir))
+    vendor_root = Path(status["vendor_dir"])
+    src_dir = vendor_root / "amt" / "src"
+    for p in (src_dir, vendor_root):
+        p_str = str(p)
+        if p.is_dir() and p_str not in sys.path:
+            sys.path.insert(0, p_str)
 
     if progress_cb:
         progress_cb(0.15, f"Loading {MODEL_SPECS[chosen_variant]['display_name']}...")
@@ -210,15 +260,43 @@ def transcribe_with_yourmt3(
 
     # Import upstream YourMT3 helpers lazily after vendor path registration
     from model_helper import load_model_checkpoint  # type: ignore[import-not-found]
-    from utils.note2event import mix_notes  # type: ignore[import-not-found]
-    from utils.event2midi import note_events_to_midi  # type: ignore[import-not-found]
     from utils.audio import slice_padded_array  # type: ignore[import-not-found]
+    from utils.event2note import (  # type: ignore[import-not-found]
+        merge_zipped_note_events_and_ties_to_notes,
+    )
+    from utils.note2event import mix_notes  # type: ignore[import-not-found]
+    from utils.utils import write_model_output_as_midi  # type: ignore[import-not-found]
 
     model = None
+    prev_cwd = os.getcwd()
     try:
-        ckpt_path = Path(status["checkpoint_path"])
-        args = ["-p", str(ckpt_path), "-d", device_str]
-        model = load_model_checkpoint(args=args, device=device_str)
+        ckpt_path = Path(status["checkpoint_path"]).resolve()
+        # Upstream YourMT3 resolves `<cwd>/logs/<project>/<exp_id>/checkpoints/<file>`
+        # and also checks `amt/logs/...`. Locate the directory containing `logs/`.
+        logs_parent = ckpt_path.parent
+        project_name = "2024"
+        for ancestor in ckpt_path.parents:
+            if (ancestor / "logs").is_dir():
+                logs_parent = ancestor
+                rel = ckpt_path.relative_to(ancestor / "logs")
+                if len(rel.parts) >= 1:
+                    project_name = rel.parts[0]
+                break
+
+        spec = MODEL_SPECS[chosen_variant]
+        pr_arg = "bf16-mixed" if precision == "bf16" else ("16" if precision == "fp16" else "32")
+        if device_str == "cpu":
+            pr_arg = "32"
+
+        # Build checkpoint arg from actual found checkpoint directory & filename
+        exp_id = ckpt_path.parent.parent.name if ckpt_path.parent.name == "checkpoints" else spec["checkpoint_arg"].split("@")[0]
+        ckpt_arg = f"{exp_id}@{ckpt_path.name}"
+        args = [ckpt_arg, "-p", project_name, *spec.get("extra_args", []), "-pr", pr_arg]
+
+        os.chdir(str(logs_parent))
+        model = load_model_checkpoint(args=args, device="cpu")
+        if device_str == "cuda":
+            model = model.to("cuda")
         model.eval()
 
         if progress_cb:
@@ -227,68 +305,73 @@ def transcribe_with_yourmt3(
         waveform, sr = torchaudio.load(str(audio_path))
         if waveform.shape[0] > 1:
             waveform = torch.mean(waveform, dim=0, keepdim=True)
-        model_sr = int(getattr(model, "sample_rate", 16000))
+        audio_cfg = getattr(model, "audio_cfg", {}) or {}
+        model_sr = int(audio_cfg.get("sample_rate", getattr(model, "sample_rate", 16000)))
         if sr != model_sr:
             waveform = torchaudio.functional.resample(waveform, sr, model_sr)
 
-        audio_np = waveform.squeeze(0).numpy()
-        seg_len = int(getattr(model, "segment_len", model_sr * 2.048))
-        frames = slice_padded_array(audio_np, seg_len, seg_len)
+        seg_len = int(audio_cfg.get("input_frames", getattr(model, "segment_len", int(model_sr * 2.048))))
+        frames = slice_padded_array(waveform, seg_len, seg_len)
         total_frames = len(frames)
 
-        amp_dtype = torch.float32
-        use_amp = False
-        if device_str == "cuda":
-            if precision == "bf16":
-                amp_dtype = torch.bfloat16
-                use_amp = True
-            elif precision == "fp16":
-                amp_dtype = torch.float16
-                use_amp = True
-
-        def _infer_chunks(run_device: str, run_bs: int, run_amp: bool) -> list[Any]:
-            preds: list[Any] = []
+        def _infer_all(run_device: str, run_bs: int) -> list[Any]:
+            segs_t = torch.from_numpy(frames.astype("float32")).to(run_device).unsqueeze(1)
             with torch.inference_mode():
-                for start in range(0, total_frames, run_bs):
-                    batch_arr = np.stack(frames[start : start + run_bs], axis=0)
-                    batch_t = torch.from_numpy(batch_arr).unsqueeze(1).to(run_device)
-                    if run_amp and run_device == "cuda":
-                        with torch.autocast(device_type="cuda", dtype=amp_dtype):
-                            out = model.inference_file(bsz=batch_t.shape[0], audio_segments=batch_t)
-                    else:
-                        out = model.inference_file(bsz=batch_t.shape[0], audio_segments=batch_t)
-                    preds.extend(out)
-                    if progress_cb:
-                        frac = 0.35 + 0.50 * min(1.0, (start + run_bs) / max(1, total_frames))
-                        progress_cb(frac, f"Transcribing chunk {min(start + run_bs, total_frames)}/{total_frames}")
-            return preds
+                if progress_cb:
+                    progress_cb(0.50, f"Transcribing {total_frames} audio chunks on {run_device}...")
+                pred_token_arr, _ = model.inference_file(bsz=run_bs, audio_segments=segs_t)
+            return pred_token_arr
 
         try:
-            preds = _infer_chunks(device_str, batch_size, use_amp)
+            pred_token_arr = _infer_all(device_str, batch_size)
         except RuntimeError as exc:
             if "out of memory" in str(exc).lower() and device_str == "cuda":
                 release_vram()
                 if batch_size > 1:
                     if progress_cb:
-                        progress_cb(0.40, "CUDA OOM: retrying with batch_size=1...")
-                    preds = _infer_chunks("cuda", 1, use_amp)
+                        progress_cb(0.45, "CUDA OOM: retrying with batch_size=1...")
+                    pred_token_arr = _infer_all("cuda", 1)
                 else:
                     if progress_cb:
-                        progress_cb(0.40, "CUDA OOM: falling back to CPU...")
+                        progress_cb(0.45, "CUDA OOM: falling back to CPU...")
                     model = model.to("cpu")
                     device_str = "cpu"
                     precision = "fp32"
-                    preds = _infer_chunks("cpu", 1, False)
+                    pred_token_arr = _infer_all("cpu", 1)
             else:
                 raise
 
+        if progress_cb:
+            progress_cb(0.85, "Decoding note events to MIDI...")
+
+        num_channels = int(model.task_manager.num_decoding_channels)
+        start_secs_file = [seg_len * i / float(model_sr) for i in range(total_frames)]
+        pred_notes_in_file: list[Any] = []
+        n_err_cnt: Counter[str] = Counter()
+        for ch in range(num_channels):
+            pred_token_arr_ch = [arr[:, ch, :] for arr in pred_token_arr]
+            zipped_note_events_and_tie, _list_events, _ne_err_cnt = (
+                model.task_manager.detokenize_list_batches(
+                    pred_token_arr_ch, start_secs_file, return_events=True
+                )
+            )
+            pred_notes_ch, n_err_cnt_ch = merge_zipped_note_events_and_ties_to_notes(
+                zipped_note_events_and_tie
+            )
+            pred_notes_in_file.append(pred_notes_ch)
+            n_err_cnt += n_err_cnt_ch
+        pred_notes = mix_notes(pred_notes_in_file)
+
         with tempfile.TemporaryDirectory() as tmpdir:
-            raw_mid = Path(tmpdir) / "yourmt3_raw.mid"
-            start_times = [
-                (i * seg_len) / float(model_sr) for i in range(len(preds))
-            ]
-            notes_raw = mix_notes(preds, start_times)
-            note_events_to_midi(notes_raw, str(raw_mid))
+            write_model_output_as_midi(
+                pred_notes,
+                tmpdir,
+                "yourmt3_raw",
+                model.midi_output_inverse_vocab,
+            )
+            raw_mid = Path(tmpdir) / "model_output" / "yourmt3_raw.mid"
+            if not raw_mid.is_file():
+                raw_mid = Path(tmpdir) / "yourmt3_raw.mid"
             parsed = parse_midi_file(raw_mid)
 
         filtered = _filter_by_instrument_type(parsed, instrument_type)
@@ -297,6 +380,7 @@ def transcribe_with_yourmt3(
         filtered["precision_used"] = precision
         return filtered
     finally:
+        os.chdir(prev_cwd)
         if model is not None:
             del model
         release_vram()

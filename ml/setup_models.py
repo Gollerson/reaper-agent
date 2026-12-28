@@ -20,7 +20,7 @@ from ml.device_utils import (  # noqa: E402
 )
 from ml.yourmt3_backend import MODEL_SPECS, check_yourmt3_ready  # noqa: E402
 
-YOURMT3_GIT_URL = "https://github.com/mimbres/YourMT3.git"
+YOURMT3_GIT_URL = "https://huggingface.co/spaces/mimbres/YourMT3"
 YOURMT3_EXTRA_DEPS = [
     "huggingface-hub>=0.25.0",
     "transformers>=4.44.0,<5.0.0",
@@ -28,6 +28,11 @@ YOURMT3_EXTRA_DEPS = [
     "einops>=0.7.0",
     "mido>=1.3.0",
     "librosa>=0.10.2",
+    "mir_eval>=0.7",
+    "deprecated>=1.2.14",
+    "rotary-embedding-torch>=0.5.0",
+    "pretty_midi>=0.2.10",
+    "wandb>=0.16.0",
 ]
 
 
@@ -93,12 +98,16 @@ def clone_vendor_repo(*, force: bool = False) -> Path:
         raise RuntimeError(
             f"Refusing to overwrite existing {vendor_dir}. Remove it manually to force re-clone."
         )
+    import os
+    env = os.environ.copy()
+    env["GIT_LFS_SKIP_SMUDGE"] = "1"
     cmd = ["git"]
     if sys.platform == "win32":
         cmd.extend(["-c", "http.sslBackend=schannel"])
     cmd.extend(["clone", "--depth", "1", YOURMT3_GIT_URL, str(vendor_dir)])
     try:
-        _run_cmd(cmd)
+        print(f"[setup] $ {' '.join(cmd)}", file=sys.stderr, flush=True)
+        subprocess.run(cmd, check=True, env=env)
     except (subprocess.CalledProcessError, OSError) as exc:
         print(
             f"[setup] git clone failed ({exc}); using HTTPS ZIP fallback...",
