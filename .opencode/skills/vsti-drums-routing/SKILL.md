@@ -38,7 +38,10 @@ description: Expert VSTi routing (Kontakt 8, Addictive Drums 2, samplers), reali
     - `Daf` (Persian frame drum w/ jingles): Kontakt `C7–B7` = **`MIDI 108–119`**
     - `Zil` (finger cymbals): Kontakt `C8–F8` = **`MIDI 120–125`**
     *(Within each octave, lowest keys `C`/`D` = deep Dum/open hits, `E`/`F` = sharp Tek/Ka/rim hits.)*
-  - **Evolution Series — World Colors Clar-Duduk:** Natural playable range centers on **`MIDI 62–72` (`D4–C5`)** (notes above `C5` like `D5–F5` are silent!). `CC11` controls Expression; velocity thresholds (`0–80`, `81–109`, `110–127`) switch the 3 articulation boxes; `C0` (`MIDI 24`) starts slot keyswitches.
+  - **Evolution Series — World Colors Clar-Duduk:**
+    - Playable blue key range: Kontakt `F#2–B3` = **`MIDI 54–71`** (notes outside `54–71` are silent!).
+    - Left-hand Keyswitch slots (9 active cyan/yellow keys): Kontakt `C0–G#0` = **`MIDI 24–32`** (Slot 1 `MIDI 24`: `vel 0–80` Sustained Soft Vibrato, `vel 81–109` Swell Short, `vel 110–127` Swell Short Vibrato).
+    - `CC11` controls Expression; use `pitch_bends` + rapid grace-note trills + high-velocity swells (`112–125`) for intense/hysterical Dune leads.
 
 ## 2. Inspecting Heavy VSTis (Kontakt 8 / AD2) Safely
 - Heavy samplers expose hundreds or thousands of empty host-automation slots (`#000`–`#511`).
