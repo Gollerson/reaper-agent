@@ -43,11 +43,10 @@ end
 local function build_guid_maps()
   local tracks = {}
   local fx_by_track = {}
-  local count = reaper.CountTracks(0)
-  for t = 0, count - 1 do
-    local tr = reaper.GetTrack(0, t)
+
+  local function register_track(tr, alias_key)
+    if not tr then return end
     local tguid = reaper.GetTrackGUID(tr)
-    tracks[tguid] = tr
     local fx_map = {}
     local fx_count = reaper.TrackFX_GetCount(tr)
     for f = 0, fx_count - 1 do
@@ -56,7 +55,20 @@ local function build_guid_maps()
         fx_map[fguid] = f
       end
     end
-    fx_by_track[tguid] = fx_map
+    if tguid then
+      tracks[tguid] = tr
+      fx_by_track[tguid] = fx_map
+    end
+    if alias_key then
+      tracks[alias_key] = tr
+      fx_by_track[alias_key] = fx_map
+    end
+  end
+
+  register_track(reaper.GetMasterTrack(0), "MASTER")
+  local count = reaper.CountTracks(0)
+  for t = 0, count - 1 do
+    register_track(reaper.GetTrack(0, t), nil)
   end
   return tracks, fx_by_track
 end
