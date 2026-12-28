@@ -23,7 +23,7 @@ from ml.yourmt3_backend import MODEL_SPECS, check_yourmt3_ready  # noqa: E402
 YOURMT3_GIT_URL = "https://huggingface.co/spaces/mimbres/YourMT3"
 YOURMT3_EXTRA_DEPS = [
     "huggingface-hub>=0.25.0",
-    "transformers>=4.44.0,<5.0.0",
+    "transformers==4.45.1",
     "pytorch-lightning>=2.2.0",
     "einops>=0.7.0",
     "mido>=1.3.0",

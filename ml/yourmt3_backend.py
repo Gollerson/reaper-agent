@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import sys
@@ -267,6 +268,7 @@ def transcribe_with_yourmt3(
     from utils.note2event import mix_notes  # type: ignore[import-not-found]
     from utils.utils import write_model_output_as_midi  # type: ignore[import-not-found]
 
+    audio_path_abs = Path(audio_path).resolve()
     model = None
     prev_cwd = os.getcwd()
     run_tmpdir: tempfile.TemporaryDirectory[str] | None = None
@@ -313,15 +315,16 @@ def transcribe_with_yourmt3(
             os.symlink(str(logs_dir), str(amt_logs_link), target_is_directory=True)
 
         os.chdir(run_tmpdir.name)
-        model = load_model_checkpoint(args=args, device="cpu")
-        if device_str == "cuda":
-            model = model.to("cuda")
-        model.eval()
+        with contextlib.redirect_stdout(sys.stderr):
+            model = load_model_checkpoint(args=args, device="cpu")
+            if device_str == "cuda":
+                model = model.to("cuda")
+            model.eval()
 
         if progress_cb:
             progress_cb(0.35, "Preparing audio tensor...")
 
-        waveform, sr = torchaudio.load(str(audio_path))
+        waveform, sr = torchaudio.load(str(audio_path_abs))
         if waveform.shape[0] > 1:
             waveform = torch.mean(waveform, dim=0, keepdim=True)
         audio_cfg = getattr(model, "audio_cfg", {}) or {}
@@ -335,7 +338,7 @@ def transcribe_with_yourmt3(
 
         def _infer_all(run_device: str, run_bs: int) -> list[Any]:
             segs_t = torch.from_numpy(frames.astype("float32")).to(run_device).unsqueeze(1)
-            with torch.inference_mode():
+            with torch.inference_mode(), contextlib.redirect_stdout(sys.stderr):
                 if progress_cb:
                     progress_cb(0.50, f"Transcribing {total_frames} audio chunks on {run_device}...")
                 pred_token_arr, _ = model.inference_file(bsz=run_bs, audio_segments=segs_t)
@@ -382,12 +385,13 @@ def transcribe_with_yourmt3(
         pred_notes = mix_notes(pred_notes_in_file)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            write_model_output_as_midi(
-                pred_notes,
-                tmpdir,
-                "yourmt3_raw",
-                model.midi_output_inverse_vocab,
-            )
+            with contextlib.redirect_stdout(sys.stderr):
+                write_model_output_as_midi(
+                    pred_notes,
+                    tmpdir,
+                    "yourmt3_raw",
+                    model.midi_output_inverse_vocab,
+                )
             raw_mid = Path(tmpdir) / "model_output" / "yourmt3_raw.mid"
             if not raw_mid.is_file():
                 raw_mid = Path(tmpdir) / "yourmt3_raw.mid"
