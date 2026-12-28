@@ -41,7 +41,7 @@ description: Expert VSTi routing (Kontakt 8, Addictive Drums 2, samplers), reali
   - **Evolution Series — World Colors Clar-Duduk:**
     - Playable blue key range: Kontakt `F#2–B3` = **`MIDI 54–71`** (notes outside `54–71` are silent!).
     - Left-hand Keyswitch slots (9 active cyan/yellow keys): Kontakt `C0–G#0` = **`MIDI 24–32`** (Slot 1 `MIDI 24`: `vel 0–80` Sustained Soft Vibrato, `vel 81–109` Swell Short, `vel 110–127` Swell Short Vibrato).
-    - `CC11` controls Expression; use `pitch_bends` + rapid grace-note trills + high-velocity swells (`112–125`) for intense/hysterical Dune leads.
+    - **Avoid swallowed rapid notes:** `Swell Short` (`vel 81–127`) has a slow swell attack (`~300 ms`), so rapid `< 150 ms` notes get swallowed! Use `vel 65–78` (`Sustained`) + `CC11` Expression for melodies (`≥ 250 ms`/note) and write **trills as ONE held sustained note + rapid `pitch_bends`** (`8192 ↔ 12288` at `8–12 Hz`); reserve `vel 115–125` only for long `2–3 s` standalone swells.
 
 ## 2. Inspecting Heavy VSTis (Kontakt 8 / AD2) Safely
 - Heavy samplers expose hundreds or thousands of empty host-automation slots (`#000`–`#511`).
