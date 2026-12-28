@@ -25,7 +25,19 @@ description: Expert VSTi routing (Kontakt 8, Addictive Drums 2, samplers), reali
   - Kontakt `C0` = **`MIDI 24`** | Kontakt `C1` = **`MIDI 36`** | Kontakt `C2` = **`MIDI 48`** | Kontakt `C3` = **`MIDI 60`**!
 - **Verify Every Kontakt Track Produces Audio:** After staging MIDI onto a Kontakt track, run a quick `analyze_audio(render_mode="track_post_fx", track_guid=...)` over an active passage. If `true_peak_dbtp <= -120 dB`, your notes are outside the library's mapped key range or off by 1 octave!
 - **Verified Library Keymaps:**
-  - **NI Middle East (Percussion / Ensemble):** Lowest red octave = 12 Pattern-Hold keys at Kontakt `C1–B1` = **`MIDI 36–47`** (hold long notes for full grooves!). `CC1` ModWheel controls low-to-high instrument balance (Ensemble) or fill speed (solo Percussion).
+  - **NI Middle East (Pattern Mode — `Middle East Ensemble` / solo instruments):** Lowest red octave = 12 Pattern-Hold keys at Kontakt `C1–B1` = **`MIDI 36–47`** (hold long notes for full grooves!). `CC1` ModWheel controls low-to-high balance or fill speed.
+  - **NI Middle East (`Middle East Percussion.nki` — One-Shot Ensemble, 10 instruments by octave, Kontakt `C3 = MIDI 60`):**
+    - `Davul` (deep bass war drum): Kontakt `C-1–B-1` = **`MIDI 12–23`**
+    - `Dohola` (deep goblet drum): Kontakt `C0–B0` = **`MIDI 24–35`**
+    - `Doumbek` (Egyptian goblet): Kontakt `C1–B1` = **`MIDI 36–47`**
+    - `Darbuka` (crisp Turkish goblet): Kontakt `C2–B2` = **`MIDI 48–59`**
+    - `Tombak` (wooden Persian goblet): Kontakt `C3–B3` = **`MIDI 60–71`**
+    - `Bendir` (large frame drum): Kontakt `C4–B4` = **`MIDI 72–83`**
+    - `Riq` (tambourine w/ jingles): Kontakt `C5–B5` = **`MIDI 84–95`**
+    - `Duff` (deep frame drum): Kontakt `C6–B6` = **`MIDI 96–107`**
+    - `Daf` (Persian frame drum w/ jingles): Kontakt `C7–B7` = **`MIDI 108–119`**
+    - `Zil` (finger cymbals): Kontakt `C8–F8` = **`MIDI 120–125`**
+    *(Within each octave, lowest keys `C`/`D` = deep Dum/open hits, `E`/`F` = sharp Tek/Ka/rim hits.)*
   - **Evolution Series — World Colors Clar-Duduk:** Natural playable range centers on **`MIDI 62–72` (`D4–C5`)** (notes above `C5` like `D5–F5` are silent!). `CC11` controls Expression; velocity thresholds (`0–80`, `81–109`, `110–127`) switch the 3 articulation boxes; `C0` (`MIDI 24`) starts slot keyswitches.
 
 ## 2. Inspecting Heavy VSTis (Kontakt 8 / AD2) Safely
