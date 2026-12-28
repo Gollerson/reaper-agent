@@ -269,16 +269,18 @@ def transcribe_with_yourmt3(
 
     model = None
     prev_cwd = os.getcwd()
+    run_tmpdir: tempfile.TemporaryDirectory[str] | None = None
+    amt_logs_link: Path | None = None
     try:
         ckpt_path = Path(status["checkpoint_path"]).resolve()
-        # Upstream YourMT3 resolves `<cwd>/logs/<project>/<exp_id>/checkpoints/<file>`
-        # and also checks `amt/logs/...`. Locate the directory containing `logs/`.
-        logs_parent = ckpt_path.parent
+        # Upstream YourMT3 resolves `amt/logs/<project>/<exp_id>/checkpoints/<file>`
+        # relative to os.getcwd(). Locate the directory containing `logs/`.
+        logs_dir = ckpt_path.parent
         project_name = "2024"
         for ancestor in ckpt_path.parents:
             if (ancestor / "logs").is_dir():
-                logs_parent = ancestor
-                rel = ckpt_path.relative_to(ancestor / "logs")
+                logs_dir = (ancestor / "logs").resolve()
+                rel = ckpt_path.relative_to(logs_dir)
                 if len(rel.parts) >= 1:
                     project_name = rel.parts[0]
                 break
@@ -293,7 +295,24 @@ def transcribe_with_yourmt3(
         ckpt_arg = f"{exp_id}@{ckpt_path.name}"
         args = [ckpt_arg, "-p", project_name, *spec.get("extra_args", []), "-pr", pr_arg]
 
-        os.chdir(str(logs_parent))
+        # Stage a temp working dir with `amt/logs` linked to `logs_dir` (no admin needed via Windows junction)
+        run_tmpdir = tempfile.TemporaryDirectory(prefix="yourmt3_run_")
+        amt_dir = Path(run_tmpdir.name) / "amt"
+        amt_dir.mkdir(parents=True, exist_ok=True)
+        (amt_dir / "log.txt").touch()
+        amt_logs_link = amt_dir / "logs"
+        if sys.platform == "win32":
+            import subprocess
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(amt_logs_link), str(logs_dir)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        else:
+            os.symlink(str(logs_dir), str(amt_logs_link), target_is_directory=True)
+
+        os.chdir(run_tmpdir.name)
         model = load_model_checkpoint(args=args, device="cpu")
         if device_str == "cuda":
             model = model.to("cuda")
@@ -381,6 +400,16 @@ def transcribe_with_yourmt3(
         return filtered
     finally:
         os.chdir(prev_cwd)
+        if amt_logs_link is not None and amt_logs_link.exists():
+            try:
+                if sys.platform == "win32":
+                    os.rmdir(str(amt_logs_link))
+                else:
+                    amt_logs_link.unlink()
+            except OSError:
+                pass
+        if run_tmpdir is not None:
+            run_tmpdir.cleanup()
         if model is not None:
             del model
         release_vram()
