@@ -92,7 +92,7 @@ def select_profile_from_specs(
         max_chunk_sec = 30.0
     elif vram <= 7.0:
         default_batch = 2
-        recommended_model = "ymt3_plus"
+        recommended_model = "yptf_moe"
         max_chunk_sec = 60.0
     else:
         default_batch = 8

@@ -277,7 +277,7 @@ async def transcribe_stem(
     groove_strength: float = 0.0,
     max_shift_ms: float = 25.0,
     reference_onsets_sec: list[float] | None = None,
-    backend: str = "yourmt3",
+    backend: str = "auto",
     model_variant: str = "auto",
     device: str = "auto",
     precision: str = "auto",
@@ -287,18 +287,23 @@ async def transcribe_stem(
     output_mid_path: str | None = None,
     ctx: Context | None = None,
 ) -> dict[str, Any]:
-    """Transcribe an audio stem or selected REAPER item to cleaned MIDI (YourMT3+-First).
+    """Transcribe an audio stem or selected REAPER item to cleaned MIDI.
 
-    Supports both GTX 1060 (Pascal sm_61, 3-6 GB VRAM, cu124, fp32, YMT3+) and
-    RTX 4070 Super (12 GB VRAM, bf16, YPTF.MoE) automatically. Runs in the
-    isolated `ml/.venv` subprocess with live MCP progress notifications.
+    Backends (`backend="auto"`):
+    - `piano_bytedance` (automatically used for `instrument_type="piano"` when
+      installed): ByteDance High-Resolution Piano Transcription with continuous
+      per-note velocity (1-127) and sustain pedal (CC64).
+    - `yourmt3` (default for `poly_multi`, `drums`, `monophonic_lead`, or piano
+      fallback): YourMT3+ (`yptf_moe`, `yptf_moe_ps`, `yptf_multi`, `ymt3_plus`).
+      6 GB+ GPUs (GTX 1060 6GB, RTX 4070 Super) default to `yptf_moe`.
 
-    Pass either `audio_path` or a REAPER `item_guid` (reads source WAV, bounds,
-    and REAPER's tempo map automatically). Post-processing runs deterministic
-    ghost-note cleanup, overlap trimming, CC thinning, optional clamped
-    Groove-Lock (`groove_strength` 0..1, `max_shift_ms`), and AD2/GM drum mapping
-    when `instrument_type="drums"`. Returns `midi_path`, events, and
-    `recommended_stage_args` ready for `apply_stage_midi`.
+    Runs in the isolated `ml/.venv` subprocess with live MCP progress
+    notifications. Pass either `audio_path` or a REAPER `item_guid` (reads
+    source WAV, bounds, and REAPER's tempo map automatically). Post-processing
+    runs deterministic ghost-note cleanup, overlap trimming, CC thinning,
+    optional clamped Groove-Lock (`groove_strength` 0..1, `max_shift_ms`), and
+    AD2/GM drum mapping when `instrument_type="drums"`. Returns `midi_path`,
+    events, and `recommended_stage_args` ready for `apply_stage_midi`.
     """
     loop = asyncio.get_running_loop()
 

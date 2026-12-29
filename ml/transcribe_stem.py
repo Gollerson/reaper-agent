@@ -24,6 +24,10 @@ if str(ROOT_DIR) not in sys.path:
 from bridge.midi_parser import write_simple_midi_file  # noqa: E402
 from ml.device_utils import detect_hardware_profile  # noqa: E402
 from ml.postprocess import TempoGrid, postprocess_transcription  # noqa: E402
+from ml.piano_backend import (  # noqa: E402
+    check_piano_bytedance_ready,
+    transcribe_with_piano_bytedance,
+)
 from ml.yourmt3_backend import (  # noqa: E402
     ModelNotInstalledError,
     transcribe_test_onset,
@@ -85,10 +89,14 @@ def main() -> None:
     )
     parser.add_argument("--drum-map", choices=("ad2", "gm"), default="ad2")
     parser.add_argument(
-        "--backend", choices=("yourmt3", "test_onset"), default="yourmt3"
+        "--backend",
+        choices=("auto", "yourmt3", "piano_bytedance", "test_onset"),
+        default="auto",
     )
     parser.add_argument(
-        "--model-variant", choices=("auto", "ymt3_plus", "yptf_moe"), default="auto"
+        "--model-variant",
+        choices=("auto", "ymt3_plus", "yptf_multi", "yptf_moe", "yptf_moe_ps"),
+        default="auto",
     )
     parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto")
     parser.add_argument(
@@ -171,8 +179,25 @@ def main() -> None:
                 exit_code=1,
             )
 
+        chosen_backend = args.backend
+        if chosen_backend == "auto":
+            if (
+                args.instrument_type == "piano"
+                and check_piano_bytedance_ready(ROOT_DIR)["ready"]
+            ):
+                chosen_backend = "piano_bytedance"
+            else:
+                chosen_backend = "yourmt3"
+
         try:
-            if args.backend == "yourmt3":
+            if chosen_backend == "piano_bytedance":
+                raw_out = transcribe_with_piano_bytedance(
+                    slice_path,
+                    root_dir=ROOT_DIR,
+                    hardware_profile=hw_profile,
+                    progress_cb=_emit_progress,
+                )
+            elif chosen_backend == "yourmt3":
                 raw_out = transcribe_with_yourmt3(
                     slice_path,
                     root_dir=ROOT_DIR,
@@ -249,7 +274,7 @@ def main() -> None:
     _emit_json(
         {
             "ok": True,
-            "backend": args.backend,
+            "backend": chosen_backend,
             "model_variant": raw_out.get("model_variant"),
             "device_used": raw_out.get("device_used"),
             "precision_used": raw_out.get("precision_used"),

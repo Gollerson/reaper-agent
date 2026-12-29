@@ -89,6 +89,35 @@ MODEL_SPECS: dict[str, dict[str, Any]] = {
             "**/*.ckpt",
         ],
     },
+    "yptf_moe_ps": {
+        "display_name": "YPTF.MoE+Multi (PS)",
+        "hf_repo": "mimbres/YourMT3",
+        "approx_params": "80M+",
+        "recommended_min_vram_gb": 5.5,
+        "checkpoint_arg": "mc13_256_g4_all_v7_mt3f_sqr_rms_moe_wf4_n8k2_silu_rope_rp_b80_ps2@model.ckpt",
+        "extra_args": [
+            "-tk", "mc13_full_plus_256",
+            "-dec", "multi-t5",
+            "-nl", "26",
+            "-enc", "perceiver-tf",
+            "-sqr", "1",
+            "-ff", "moe",
+            "-wf", "4",
+            "-nmoe", "8",
+            "-kmoe", "2",
+            "-act", "silu",
+            "-epe", "rope",
+            "-rp", "1",
+            "-ac", "spec",
+            "-hop", "300",
+            "-atc", "1",
+        ],
+        "relative_globs": [
+            "**/mc13_256_g4_all_v7_mt3f_sqr_rms_moe_wf4_n8k2_silu_rope_rp_b80_ps2/**/model.ckpt",
+            "**/*b80_ps2*/**/*.ckpt",
+            "**/*.ckpt",
+        ],
+    },
 }
 
 INSTALL_HINT = (
@@ -327,6 +356,10 @@ def transcribe_with_yourmt3(
         waveform, sr = torchaudio.load(str(audio_path_abs))
         if waveform.shape[0] > 1:
             waveform = torch.mean(waveform, dim=0, keepdim=True)
+        # Gentle peak normalization for quiet stems so soft notes aren't missed
+        peak = float(waveform.abs().max().item()) if waveform.numel() > 0 else 0.0
+        if 1e-5 < peak < 0.5:
+            waveform = waveform * (0.89 / peak)
         audio_cfg = getattr(model, "audio_cfg", {}) or {}
         model_sr = int(audio_cfg.get("sample_rate", getattr(model, "sample_rate", 16000)))
         if sr != model_sr:

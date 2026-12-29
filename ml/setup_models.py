@@ -18,6 +18,10 @@ from ml.device_utils import (  # noqa: E402
     TORCHAUDIO_PIN_VERSION,
     detect_hardware_profile,
 )
+from ml.piano_backend import (  # noqa: E402
+    check_piano_bytedance_ready,
+    download_piano_checkpoint,
+)
 from ml.yourmt3_backend import MODEL_SPECS, check_yourmt3_ready  # noqa: E402
 
 YOURMT3_GIT_URL = "https://huggingface.co/spaces/mimbres/YourMT3"
@@ -152,10 +156,15 @@ def main() -> None:
         help="Install pinned torch==2.6.0/torchaudio==2.6.0 (cu124) and YourMT3+ deps.",
     )
     parser.add_argument(
+        "--install-piano",
+        action="store_true",
+        help="Install ByteDance piano_transcription_inference + download ~165 MB piano checkpoint.",
+    )
+    parser.add_argument(
         "--model",
         choices=sorted(MODEL_SPECS),
-        default="ymt3_plus",
-        help="Model variant to check/download (default: ymt3_plus for GTX 1060 VRAM).",
+        default="yptf_moe",
+        help="Model variant to check/download (default: yptf_moe).",
     )
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
@@ -163,11 +172,13 @@ def main() -> None:
     if args.check_only:
         hw = detect_hardware_profile()
         ymt3 = check_yourmt3_ready(ROOT_DIR, model_variant=args.model)
+        piano = check_piano_bytedance_ready(ROOT_DIR)
         report = {
             "ok": True,
             "python": sys.executable,
             "hardware_profile": hw,
             "yourmt3": ymt3,
+            "piano_bytedance": piano,
             "pinned_torch": {
                 "torch": TORCH_PIN_VERSION,
                 "torchaudio": TORCHAUDIO_PIN_VERSION,
@@ -181,17 +192,48 @@ def main() -> None:
     if args.install_torch:
         install_torch_and_deps()
 
+    if args.install_piano:
+        _run_cmd(
+            [
+                "uv",
+                "pip",
+                "install",
+                "--python",
+                sys.executable,
+                "piano_transcription_inference",
+                "audioread",
+            ]
+        )
+        download_piano_checkpoint(ROOT_DIR)
+        if not args.install_torch:
+            hw = detect_hardware_profile()
+            piano = check_piano_bytedance_ready(ROOT_DIR)
+            print(
+                json.dumps(
+                    {
+                        "ok": bool(piano["ready"]),
+                        "hardware_profile": hw,
+                        "piano_bytedance": piano,
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+            return
+
     clone_vendor_repo(force=args.force)
     download_checkpoints(args.model)
 
     hw = detect_hardware_profile()
     ymt3 = check_yourmt3_ready(ROOT_DIR, model_variant=args.model)
+    piano = check_piano_bytedance_ready(ROOT_DIR)
     print(
         json.dumps(
             {
                 "ok": bool(ymt3["ready"]),
                 "hardware_profile": hw,
                 "yourmt3": ymt3,
+                "piano_bytedance": piano,
             },
             indent=2,
             ensure_ascii=False,

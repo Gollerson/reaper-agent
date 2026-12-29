@@ -505,7 +505,7 @@ class ReaperBridgeService:
         groove_strength: float = 0.0,
         max_shift_ms: float = 25.0,
         reference_onsets_sec: list[float] | None = None,
-        backend: str = "yourmt3",
+        backend: str = "auto",
         model_variant: str = "auto",
         device: str = "auto",
         precision: str = "auto",
@@ -531,10 +531,10 @@ class ReaperBridgeService:
                 "INVALID_PARAMS",
                 f"Unsupported drum_map '{drum_map}' (expected 'ad2' or 'gm').",
             )
-        if backend not in ("yourmt3", "test_onset"):
+        if backend not in ("auto", "yourmt3", "piano_bytedance", "test_onset"):
             return _error_response(
                 "INVALID_PARAMS",
-                f"Unsupported backend '{backend}' (expected 'yourmt3' or 'test_onset').",
+                f"Unsupported backend '{backend}' (expected 'auto', 'yourmt3', 'piano_bytedance', or 'test_onset').",
             )
 
         snapshot_result: dict[str, Any] | None = None

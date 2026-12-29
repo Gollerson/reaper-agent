@@ -75,7 +75,7 @@ class TestDeviceProfileSelection(unittest.TestCase):
         )
         self.assertEqual(prof["precision"], "fp32")
         self.assertEqual(prof["batch_size"], 2)
-        self.assertEqual(prof["recommended_model"], "ymt3_plus")
+        self.assertEqual(prof["recommended_model"], "yptf_moe")
         self.assertEqual(prof["max_chunk_sec"], 60.0)
         self.assertTrue(any("downgraded" in w for w in prof["warnings"]))
 
@@ -239,6 +239,14 @@ class TestTranscribeStemIntegration(unittest.TestCase):
         self.assertEqual(len(parsed["notes"]), 3)
 
     def test_yourmt3_default_returns_model_not_installed(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        weights_dir = repo_root / "ml" / "weights" / "yourmt3"
+        if (
+            (repo_root / "ml" / "vendor" / "YourMT3" / "amt" / "src" / "model").is_dir()
+            and weights_dir.is_dir()
+            and any(weights_dir.rglob("*.ckpt"))
+        ):
+            self.skipTest("YourMT3+ is installed locally in this workspace.")
         wav = _make_melodic_wav(self.root / "melody.wav")
         res = self.service.transcribe_stem(
             audio_path=str(wav),
